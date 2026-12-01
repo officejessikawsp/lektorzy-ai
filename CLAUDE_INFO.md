@@ -1,0 +1,33 @@
+# CLAUDE_INFO – dziennik projektu (aktualizuje Claude)
+
+Ten plik prowadzi Claude. Przy każdej zmianie dopisuje wpis do „Historia zmian" i aktualizuje „Znane problemy". Gdy zgłaszasz błąd, wklej dane z menu Plik → Eksportuj dane diagnostyczne.
+
+## Opis
+Aplikacja desktopowa (Electron) dla menedżerki / głównego metodyka szkoły językowej: lektorzy, kursanci, import nagrań, analiza AI po polsku (AssemblyAI + Claude), standardy, raporty, feedback.
+
+## Architektura
+- `electron/main.js` – okno, menu, aktualizacje, dziennik, start serwera
+- `server.js` – lokalny serwer (Express, 127.0.0.1:38417), SQLite, kolejka analiz
+- `public/index.html` – interfejs
+- Dane użytkownika (baza, nagrania, `.env`, dziennik): `%APPDATA%\Centrum jakości lektorów\` – aktualizacja programu ich nie rusza
+- Dziennik błędów: `...\claude_info\app.log` (rotacja 2 MB)
+
+## Wydanie nowej wersji
+1. Podbij `version` w `package.json`, dopisz wpis poniżej.
+2. Wypchnij na GitHub i dodaj tag, np. `git tag v1.0.1 && git push --tags`.
+3. GitHub Actions zbuduje instalator i opublikuje go w Releases; zainstalowane aplikacje pobiorą aktualizację same.
+
+## Repozytorium
+https://github.com/officejessikawsp/lektorzy-ai (prywatne). UWAGA: automatyczne aktualizacje z repozytorium prywatnego wymagają tokenu w zainstalowanej aplikacji; przy braku tokenu aktualizacja się nie pobierze (patrz Znane problemy).
+
+## Znane problemy
+| Data | Opis | Status |
+|---|---|---|
+| 2026-12-01 | Błąd 500 przy wgrywaniu nagrań (przyczyna niepotwierdzona; dodano czytelny komunikat i log) | do potwierdzenia |
+| 2026-12-01 | Wersja desktopowa nieprzetestowana w tym środowisku (brak Windowsa/Electrona) | otwarte |
+| 2026-12-01 | Repozytorium prywatne: electron-updater nie pobierze aktualizacji bez tokenu GitHub (do decyzji: repo publiczne albo token) | otwarte |
+| 2026-12-01 | Instalator niepodpisany – Windows SmartScreen pokaże ostrzeżenie | otwarte |
+| 2026-12-01 | Połączenia z AssemblyAI i Claude nietestowane na prawdziwych kluczach | otwarte |
+
+## Historia zmian
+- **1.0.0 (2026-12-01)** – pierwsza wersja desktopowa: Electron, dziennik claude_info, eksport diagnostyki, automatyczne aktualizacje przez GitHub Releases, serwer tylko lokalnie (127.0.0.1).

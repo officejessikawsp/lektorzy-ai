@@ -1,0 +1,36 @@
+{
+  "name": "lektorzy-ai",
+  "productName": "Centrum jakości lektorów",
+  "version": "1.0.0",
+  "description": "Zarządzanie lektorami, kursantami i analiza nagrań",
+  "main": "electron/main.js",
+  "author": "Centrum jakości lektorów",
+  "scripts": {
+    "start": "node server.js",
+    "app": "electron .",
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.0.0",
+    "dotenv": "^16.4.5",
+    "electron-updater": "^6.3.9",
+    "express": "^4.19.2",
+    "helmet": "^7.1.0",
+    "multer": "^1.4.5-lts.1"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "engines": { "node": ">=18" },
+  "build": {
+    "appId": "pl.lektorzy.centrum",
+    "productName": "Centrum jakości lektorów",
+    "files": ["server.js", "public/**/*", "electron/**/*", ".env.example", "package.json"],
+    "asarUnpack": ["**/*.node"],
+    "win": { "target": "nsis" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "deleteAppDataOnUninstall": false },
+    "publish": [{ "provider": "github", "owner": "officejessikawsp", "repo": "lektorzy-ai" }]
+  }
+}
