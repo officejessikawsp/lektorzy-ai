@@ -31,6 +31,6 @@
     "asarUnpack": ["**/*.node"],
     "win": { "target": "nsis" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "deleteAppDataOnUninstall": false },
-    "publish": [{ "provider": "github", "owner": "officejessikawsp", "repo": "lektorzy-ai" }]
+    "publish": [{ "provider": "github", "owner": "officejessikawsp", "repo": "lektorzy-ai", "releaseType": "release" }]
   }
 }

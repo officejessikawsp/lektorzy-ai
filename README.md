@@ -10,13 +10,7 @@ Dane (baza, nagrania, .env) są w `%APPDATA%\Centrum jakości lektorów\` i zost
 Menu **Plik → Eksportuj dane diagnostyczne** kopiuje do schowka wersję, system i ostatni dziennik (bez kluczy). Wklej to Claude'owi.
 
 ## C. Budowa i aktualizacje (bez Visual Studio)
-1. Załóż konto na github.com i puste repozytorium `lektorzy-ai` (prywatne wymaga tokenu do aktualizacji – najprościej publiczne, ale nie wrzucaj tam `.env` ani danych; `.gitignore` je pomija).
-2. W `package.json` w sekcji `build.publish` wpisz swój login GitHub w `owner`.
-3. Wgraj projekt: `git init`, `git add .`, `git commit -m "v1.0.0"`, `git remote add origin ...`, `git push -u origin main`.
-4. `git tag v1.0.0` i `git push --tags` – GitHub Actions zbuduje instalator (zakładka Actions, kilka minut) i wystawi go w Releases.
-5. Kolejne wersje: podbij `version`, nowy tag. Zainstalowane programy zaktualizują się same.
-
-Lokalnie (Windows, Node 20+): `npm install`, potem `npm run app` (test) albo `npm run dist` (instalator w `dist/`).
+Każde wgranie zmian na gałąź `main` uruchamia w GitHub Actions budowę instalatora i publikuje go w Releases. Przed nowym wydaniem podbij `version` w `package.json`. Lokalnie (Windows, Node 20+): `npm install`, potem `npm run app` (test) albo `npm run dist` (instalator w `dist/`).
 
 ## D. Tryb przeglądarkowy
 `start.bat` / `npm start` nadal działa (http://127.0.0.1:3000, dane w folderze projektu).

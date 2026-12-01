@@ -13,9 +13,9 @@ Aplikacja desktopowa (Electron) dla menedżerki / głównego metodyka szkoły j�
 - Dziennik błędów: `...\claude_info\app.log` (rotacja 2 MB)
 
 ## Wydanie nowej wersji
-1. Podbij `version` w `package.json`, dopisz wpis poniżej.
-2. Wypchnij na GitHub i dodaj tag, np. `git tag v1.0.1 && git push --tags`.
-3. GitHub Actions zbuduje instalator i opublikuje go w Releases; zainstalowane aplikacje pobiorą aktualizację same.
+1. Podbij `version` w `package.json` i dopisz wpis w Historii zmian.
+2. Wypchnij zmiany na `main` – GitHub Actions sam zbuduje instalator i opublikuje go w Releases (każda wersja musi mieć nowy numer).
+3. Zainstalowane aplikacje pobiorą aktualizację same (dla repo prywatnego wymagany token – patrz Znane problemy).
 
 ## Repozytorium
 https://github.com/officejessikawsp/lektorzy-ai (prywatne). UWAGA: automatyczne aktualizacje z repozytorium prywatnego wymagają tokenu w zainstalowanej aplikacji; przy braku tokenu aktualizacja się nie pobierze (patrz Znane problemy).
