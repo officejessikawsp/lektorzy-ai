@@ -34,6 +34,7 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 
 ## Historia zmian
 - **1.0.3 (2026-12-01)** – hasło tylko jako skrót scrypt+sól w `auth.json` (zamiast jawnego `ADMIN_PASSWORD` w .env), ustawianie własnego hasła przy pierwszym uruchomieniu, kod odzyskiwania, blokada po 5 błędnych próbach. UWAGA przy aktualizacji z 1.0.0–1.0.2: stare hasło z .env przestaje działać, przy pierwszym starcie pojawi się ekran ustawienia nowego hasła (dane nie są ruszane).
+- **1.0.4 (2026-12-01)** – klucze API wklejane w programie: Ustawienia → Klucze API (`/api/klucze`, `/api/klucze/test`). Zapis do `.env` (zachowuje komentarze i inne zmienne), działa bez restartu, status pokazuje tylko maskowany koniec klucza, walidacja formatu, przycisk „Sprawdź klucze" (zapytanie do Anthropic/AssemblyAI) i „Usuń klucz". Przetestowane na mockach, nie na prawdziwych usługach.
 - **1.0.2 (2026-12-01)** – zmiana hasła w Ustawieniach (zapis do .env), podpowiedź na ekranie logowania, jak odczytać zapomniane hasło.
 - **1.0.1 (2026-12-01)** – czytelny komunikat, którego klucza API brakuje; menu: Uruchom ponownie i przełącznik „Sprawdzaj aktualizacje przy uruchomieniu"; czystszy szablon .env (komentarze w osobnych liniach).
 - **1.0.0 (2026-12-01)** – pierwsza wersja desktopowa: Electron, dziennik claude_info, eksport diagnostyki, automatyczne aktualizacje przez GitHub Releases, serwer tylko lokalnie (127.0.0.1).

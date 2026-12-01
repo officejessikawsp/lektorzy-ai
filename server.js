@@ -137,5 +137,20 @@ app.post('/api/haslo',auth,(q,r)=>{const{stare,nowe}=q.body||{},a=loadA();const 
 if(!a||!shv(stare,a.pw)){bad(q);return r.status(400).json({error:'Obecne hasło jest nieprawidłowe'})}good(q);const e=pwErr(nowe);if(e)return r.status(400).json({error:e});
 try{saveA({pw:sh(nowe),rec:a.rec})}catch(x){return r.status(500).json({error:'Nie udało się zapisać hasła: '+x.message})}
 const cur=q.get('x-token');tok.clear();tok.add(cur);r.json({ok:1})});
+
+// ---- klucze API: zapis do .env z poziomu Ustawień (bez restartu); klucze nigdy nie wracają do przeglądarki ----
+const KEYS={anthropic:'ANTHROPIC_API_KEY',assemblyai:'ASSEMBLYAI_API_KEY'};
+const keySt=()=>Object.fromEntries(Object.entries(KEYS).map(([k,v])=>[k,{ustawiony:!!E[v],koncowka:E[v]?'…'+String(E[v]).slice(-4):''}]));
+function setEnvKey(name,val){const f=path.resolve('.env');let t='';try{t=fs.readFileSync(f,'utf8')}catch(e){}const re=new RegExp('^'+name+'=.*$','m');
+if(val){const line=name+'='+val;t=re.test(t)?t.replace(re,()=>line):(t&&!/\n$/.test(t)?t+'\n':t)+line+'\n'}else if(re.test(t)){t=t.replace(re,name+'=')}else t+=(t&&!/\n$/.test(t)?'\n':'')+name+'=\n';fs.writeFileSync(f,t)}
+app.get('/api/klucze',auth,(q,r)=>r.json(keySt()));
+app.post('/api/klucze',auth,(q,r)=>{const b=q.body||{},plan=[];for(const[k,name]of Object.entries(KEYS)){if(b[k]===undefined)continue;if(typeof b[k]!=='string')return r.status(400).json({error:'Nieprawidłowa wartość'});const v=b[k].trim();
+if(v&&!/^[A-Za-z0-9_\-]{10,300}$/.test(v))return r.status(400).json({error:'Klucz '+name+' ma nieprawidłowy format. Wklej sam klucz, bez spacji, cudzysłowów i nazwy zmiennej.'});plan.push([name,v])}
+try{plan.forEach(([n,v])=>setEnvKey(n,v))}catch(e){console.error('Zapis .env:',e);return r.status(500).json({error:'Nie udało się zapisać pliku .env: '+e.message})}
+plan.forEach(([n,v])=>{if(v)E[n]=v;else delete E[n]});r.json(keySt())});
+app.post('/api/klucze/test',auth,async(q,r)=>{const out={};const tm=()=>AbortSignal.timeout(15000);
+const chk=async(name,go)=>{if(!E[name]){out[name]={status:'brak'};return}try{const x=await go();out[name]=x.status==401||x.status==403?{status:'odrzucony',info:'Usługa odrzuciła ten klucz (błąd '+x.status+').'}:x.ok?{status:'ok'}:{status:'nieznany',info:'Usługa odpowiedziała błędem '+x.status+'.'}}catch(e){out[name]={status:'nieznany',info:'Nie udało się połączyć z usługą: '+e.message}}};
+await chk('ANTHROPIC_API_KEY',()=>fetch('https://api.anthropic.com/v1/models?limit=1',{headers:{'x-api-key':E.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01'},signal:tm()}));
+await chk('ASSEMBLYAI_API_KEY',()=>fetch('https://api.assemblyai.com/v2/transcript?limit=1',{headers:{authorization:E.ASSEMBLYAI_API_KEY},signal:tm()}));r.json(out)});
 app.use((e,q,r,n)=>{console.error('Błąd serwera:',q.method,q.url,e);if(r.headersSent)return n(e);r.status(500).json({error:'Błąd serwera: '+e.message})});
 app.listen(+E.PORT||3000,E.HOST||'127.0.0.1',()=>console.log('Działa: http://'+(E.HOST||'127.0.0.1')+':'+(E.PORT||3000)));
