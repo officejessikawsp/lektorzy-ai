@@ -109,5 +109,15 @@ const u=[{sp:'Lektor',t:0,e:4000,x:'(przykładowa wypowiedź testowa)'},{sp:'Kur
 db.prepare("insert into nagrania(orig,lektor_id,kursant_id,date,status,transcript,language,role_map,role_conf,ratio,analysis,msg,note,ready_at,test) values('[TEST] nagranie',?,?,date('now'),'Gotowy do weryfikacji',?,'test',?,'potwierdzona',?,?,?,?,datetime('now'),1)").run(l,k,JSON.stringify(u),JSON.stringify(rm),JSON.stringify(ratio(u,rm)),JSON.stringify(a),SIM,SIM);r.json({ok:1})});
 app.delete('/api/test',auth,(q,r)=>{['nagrania','kursanci','lektorzy'].forEach(t=>db.prepare(`delete from ${t} where test=1`).run());r.json({ok:1})});
 app.post('/api/wszystko/usun',auth,(q,r)=>{if(q.body.potwierdzenie!=='USUN')return r.sendStatus(400);['nagrania','problemy','przypisania','ankiety','quiz_wyniki','zadania','kursanci','lektorzy','quiz_pytania','standardy','ustawienia'].forEach(t=>db.prepare(`delete from ${t}`).run());fs.readdirSync(UP).forEach(f=>fs.unlink(path.join(UP,f),()=>{}));r.json({ok:1})});
+
+// ---- zmiana hasła (zapis do pliku .env, żeby przy zapomnianym haśle dało się je odczytać lokalnie) ----
+app.post('/api/haslo',auth,(q,r)=>{const{stare,nowe}=q.body||{},p=E.ADMIN_PASSWORD;
+if(!p||typeof stare!=='string'||!crypto.timingSafeEqual(h(p),h(stare)))return r.status(400).json({error:'Obecne hasło jest nieprawidłowe'});
+if(typeof nowe!=='string'||nowe.length<8||nowe.length>100)return r.status(400).json({error:'Nowe hasło musi mieć od 8 do 100 znaków'});
+if(/["\\\r\n]/.test(nowe)||nowe!==nowe.trim())return r.status(400).json({error:'Hasło nie może zawierać cudzysłowu, ukośnika ani spacji na początku/końcu'});
+const f=path.resolve('.env');let t='';try{t=fs.readFileSync(f,'utf8')}catch(e){}const line='ADMIN_PASSWORD="'+nowe+'"';
+t=/^ADMIN_PASSWORD=.*$/m.test(t)?t.replace(/^ADMIN_PASSWORD=.*$/m,()=>line):(t&&!t.endsWith('\n')?t+'\n':t)+line+'\n';
+try{fs.writeFileSync(f,t)}catch(e){return r.status(500).json({error:'Nie udało się zapisać pliku .env: '+e.message})}
+E.ADMIN_PASSWORD=nowe;const cur=q.get('x-token');tok.clear();tok.add(cur);r.json({ok:1})});
 app.use((e,q,r,n)=>{console.error('Błąd serwera:',q.method,q.url,e);if(r.headersSent)return n(e);r.status(500).json({error:'Błąd serwera: '+e.message})});
 app.listen(+E.PORT||3000,E.HOST||'127.0.0.1',()=>console.log('Działa: http://'+(E.HOST||'127.0.0.1')+':'+(E.PORT||3000)));

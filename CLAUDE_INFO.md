@@ -31,5 +31,6 @@ https://github.com/officejessikawsp/lektorzy-ai (prywatne). UWAGA: automatyczne 
 | 2026-12-01 | Połączenia z AssemblyAI i Claude nietestowane na prawdziwych kluczach | otwarte |
 
 ## Historia zmian
+- **1.0.2 (2026-12-01)** – zmiana hasła w Ustawieniach (zapis do .env), podpowiedź na ekranie logowania, jak odczytać zapomniane hasło.
 - **1.0.1 (2026-12-01)** – czytelny komunikat, którego klucza API brakuje; menu: Uruchom ponownie i przełącznik „Sprawdzaj aktualizacje przy uruchomieniu"; czystszy szablon .env (komentarze w osobnych liniach).
 - **1.0.0 (2026-12-01)** – pierwsza wersja desktopowa: Electron, dziennik claude_info, eksport diagnostyki, automatyczne aktualizacje przez GitHub Releases, serwer tylko lokalnie (127.0.0.1).
