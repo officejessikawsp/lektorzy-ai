@@ -81,11 +81,16 @@ werdykt:{type:'object',required:['spelnia_wymogi','podsumowanie'],properties:{sp
 kursant:{type:'object',properties:{podsumowanie:str,zadowolenie:str,oczekiwania:arr,problemy:arr,pozytywy:arr,sugestie:arr}},
 lektor:{type:'object',properties:{dobre:arr,popraw:arr,powtarzajace:arr,dzialania:arr,postep:str}},
 ciaglosc:str,jezyk:str,status_poprzednich:{type:'array',items:{type:'object',properties:{problem:str,nadal:{type:'boolean'}}}},interwencja:{type:'boolean'},interwencja_powod:str,wiadomosc:str,notatka:str}}};
-async function callClaude(p,id){const body={model:E.ANTHROPIC_MODEL||'claude-sonnet-5-5',max_tokens:12000,tools:[TOOL],tool_choice:{type:'tool',name:'zapisz_analize'},messages:[{role:'user',content:p}]};
+async function callClaude(p,id){const msgs=[{role:'user',content:p}];
+for(let pr=1;pr<=2;pr++){const body={model:E.ANTHROPIC_MODEL||'claude-sonnet-5-5',max_tokens:12000,tools:[TOOL],tool_choice:{type:'auto'},messages:msgs};
 const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':E.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01','content-type':'application/json'},body:JSON.stringify(body)});
-if(!res.ok){const t=await res.text();console.error('[AI] nagranie #'+id+': Claude API '+res.status+' '+t.slice(0,800));throw Error('Claude API: '+res.status+' '+t.slice(0,300))}
-const j=await res.json(),tu=(j.content||[]).find(c=>c.type=='tool_use');console.log('[AI] nagranie #'+id+': odpowiedź Claude, stop_reason='+j.stop_reason+', tokeny wejście/wyjście='+(j.usage?.input_tokens)+'/'+(j.usage?.output_tokens));
-if(tu&&tu.input)return tu.input;const tx=(j.content||[]).map(c=>c.text||'').join('');try{return JSON.parse(tx.slice(tx.indexOf('{'),tx.lastIndexOf('}')+1))}catch(e){console.error('[AI] nagranie #'+id+': nie da się odczytać odpowiedzi. stop_reason='+j.stop_reason+'. Początek odpowiedzi: '+JSON.stringify(tx.slice(0,1500)));throw Error('Odpowiedź AI w złym formacie (stop_reason: '+j.stop_reason+'). Szczegóły są w dzienniku programu.')}}
+if(!res.ok){const t=await res.text();console.error('[AI] nagranie #'+id+': Claude API '+res.status+' (model '+body.model+') '+t.slice(0,800));throw Error('Claude API: '+res.status+' '+t.slice(0,300))}
+const j=await res.json(),tu=(j.content||[]).find(c=>c.type=='tool_use');console.log('[AI] nagranie #'+id+': odpowiedź Claude (próba '+pr+'), model='+body.model+', stop_reason='+j.stop_reason+', tokeny wejście/wyjście='+(j.usage?.input_tokens)+'/'+(j.usage?.output_tokens));
+if(tu&&tu.input&&j.stop_reason!='max_tokens')return tu.input;
+if(j.stop_reason=='max_tokens'){console.error('[AI] nagranie #'+id+': odpowiedź ucięta (max_tokens)');throw Error('Odpowiedź AI została ucięta (za długa). Ponów analizę; jeśli się powtarza, skróć nagranie.')}
+const tx=(j.content||[]).map(c=>c.text||'').join('');console.error('[AI] nagranie #'+id+': brak wywołania narzędzia, początek odpowiedzi: '+JSON.stringify(tx.slice(0,600)));
+if(pr==1){msgs.push({role:'assistant',content:j.content},{role:'user',content:'Wywołaj teraz narzędzie zapisz_analize z kompletną analizą. Nie pisz nic poza wywołaniem narzędzia.'});continue}
+try{return JSON.parse(tx.slice(tx.indexOf('{'),tx.lastIndexOf('}')+1))}catch(e){throw Error('Odpowiedź AI w złym formacie (stop_reason: '+j.stop_reason+'). Szczegóły są w dzienniku programu.')}}}
 async function analyze(r,utt,lang){const L=db.prepare('select * from lektorzy where id=?').get(r.lektor_id),K=db.prepare('select * from kursanci where id=?').get(r.kursant_id);
 const std=db.prepare('select * from standardy').all().map(s=>`- ${s.t} [priorytet: ${s.pri}; język: ${s.lang}] ${s.note||''}`).join('\n');
 const prev=db.prepare("select date,analysis from nagrania where id!=? and analysis is not null and (lektor_id=? or kursant_id=?) order by id desc limit 4").all(r.id,r.lektor_id,r.kursant_id).map(p=>{const a=JSON.parse(p.analysis);return{data:p.date,problemy:a.kursant?.problemy,popraw:a.lektor?.popraw}});
