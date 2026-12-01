@@ -14,12 +14,7 @@ log('INFO', 'Start aplikacji v' + app.getVersion());
 
 process.chdir(UD);
 const ENV = path.join(UD, '.env');
-if (!fs.existsSync(ENV)) {
-  const pw = crypto.randomBytes(6).toString('hex');
-  let t = fs.readFileSync(path.join(__dirname, '..', '.env.example'), 'utf8').replace(/ADMIN_PASSWORD=.*/, 'ADMIN_PASSWORD=' + pw);
-  fs.writeFileSync(ENV, t);
-  app.once('ready', () => dialog.showMessageBox({ type: 'info', title: 'Pierwsze uruchomienie', message: 'Twoje hasło logowania: ' + pw, detail: 'Klucze API (AssemblyAI, Anthropic) wpiszesz w menu Plik → Otwórz plik konfiguracji. Po zmianie zrestartuj aplikację.' }));
-}
+if (!fs.existsSync(ENV)) { try { fs.copyFileSync(path.join(__dirname, '..', '.env.example'), ENV); } catch (e) { log('ERROR', 'tworzenie .env', e); } }
 Object.assign(process.env, { UPLOAD_DIR: path.join(UD, 'storage'), DB_FILE: path.join(UD, 'data.db'), PORT: String(PORT), HOST: '127.0.0.1' });
 try { require('../server.js'); } catch (e) { log('ERROR', 'Start serwera', e); app.whenReady().then(() => { dialog.showErrorBox('Błąd uruchomienia', String(e.message)); app.quit(); }); }
 

@@ -21,7 +21,29 @@ const cfg=()=>{const o={...DEF};db.prepare('select * from ustawienia').all().for
 const T={lektorzy:['name','langs','level','status','notes'],kursanci:['name','lektor_id','lang','level','goals','expectations','start_date','end_date','seasonal','end_reason_not_lektor','notes'],standardy:['t','pri','lang','note'],ankiety:['kursant_id','lektor_id','date','score','comment'],quiz_pytania:['q','opts','correct','topic'],zadania:['lektor_id','kursant_id','date','checked','note']};
 const app=express();app.use(helmet({contentSecurityPolicy:false}));app.use(express.json({limit:'1mb'}));app.use(express.text({type:'text/csv',limit:'2mb'}));
 const tok=new Set(),h=s=>crypto.createHash('sha256').update(String(s)).digest();
-app.post('/api/login',(q,r)=>{const p=E.ADMIN_PASSWORD;if(!p||!crypto.timingSafeEqual(h(p),h(q.body.password)))return setTimeout(()=>r.status(401).json({error:'Błędne hasło'}),600);const t=crypto.randomBytes(24).toString('hex');tok.add(t);r.json({token:t})});
+// ---- hasło: tylko zaszyfrowany skrót (scrypt + sól) w pliku auth.json, nigdy jawnie ----
+const AUTHF=path.join(path.dirname(path.resolve(E.DB_FILE||'./data.db')),'auth.json');
+const sh=(v,salt)=>{salt=salt||crypto.randomBytes(16);return'scrypt$'+salt.toString('hex')+'$'+crypto.scryptSync(String(v),salt,64).toString('hex')};
+const shv=(v,st)=>{try{const[a,sa,hh]=String(st).split('$');if(a!=='scrypt')return false;const x=crypto.scryptSync(String(v),Buffer.from(sa,'hex'),64),y=Buffer.from(hh,'hex');return x.length==y.length&&crypto.timingSafeEqual(x,y)}catch(e){return false}};
+const loadA=()=>{try{return JSON.parse(fs.readFileSync(AUTHF,'utf8'))}catch(e){return null}};
+const saveA=o=>fs.writeFileSync(AUTHF,JSON.stringify(o),{mode:0o600});
+const newCode=()=>crypto.randomBytes(8).toString('hex').toUpperCase().match(/.{4}/g).join('-');
+const fails={};const lim=(q)=>{const k=q.socket?.remoteAddress||'x',f=fails[k]=fails[k]||{n:0,t:0};if(Date.now()<f.t)return Math.ceil((f.t-Date.now())/1000);return 0};
+const bad=(q)=>{const f=fails[q.socket?.remoteAddress||'x'];f.n++;if(f.n>=5){f.t=Date.now()+60000;f.n=0}};
+const good=(q)=>{delete fails[q.socket?.remoteAddress||'x']};
+const mk=()=>{const t=crypto.randomBytes(24).toString('hex');tok.add(t);return t};
+const pwErr=v=>typeof v!=='string'||v.length<8||v.length>100?'Hasło musi mieć od 8 do 100 znaków':null;
+app.get('/api/status',(q,r)=>r.json({skonfigurowane:!!loadA()}));
+app.post('/api/konfiguracja',(q,r)=>{if(loadA())return r.status(403).json({error:'Hasło jest już ustawione'});const e=pwErr(q.body?.haslo);if(e)return r.status(400).json({error:e});
+const kod=newCode();try{saveA({pw:sh(q.body.haslo),rec:sh(kod)})}catch(x){return r.status(500).json({error:'Nie udało się zapisać hasła: '+x.message})}
+try{const f=path.resolve('.env');let t=fs.readFileSync(f,'utf8');fs.writeFileSync(f,t.replace(/^ADMIN_PASSWORD=.*\r?\n?/m,''))}catch(x){}
+r.json({token:mk(),kod})});
+app.post('/api/login',(q,r)=>{const a=loadA();if(!a)return r.status(409).json({error:'Najpierw ustaw hasło'});const w=lim(q);if(w)return r.status(429).json({error:'Za dużo prób. Spróbuj za '+w+' s'});
+if(!shv(q.body?.password,a.pw)){bad(q);return setTimeout(()=>r.status(401).json({error:'Błędne hasło'}),600)}good(q);r.json({token:mk()})});
+app.post('/api/haslo/odzyskaj',(q,r)=>{const a=loadA();if(!a)return r.status(409).json({error:'Najpierw ustaw hasło'});const w=lim(q);if(w)return r.status(429).json({error:'Za dużo prób. Spróbuj za '+w+' s'});
+const e=pwErr(q.body?.nowe);if(e)return r.status(400).json({error:e});const k=String(q.body?.kod||'').toUpperCase().replace(/[^0-9A-F]/g,'').replace(/(.{4})(?=.)/g,'$1-');
+if(!shv(k,a.rec)){bad(q);return setTimeout(()=>r.status(401).json({error:'Nieprawidłowy kod odzyskiwania'}),600)}good(q);
+const kod=newCode();try{saveA({pw:sh(q.body.nowe),rec:sh(kod)})}catch(x){return r.status(500).json({error:x.message})}tok.clear();r.json({token:mk(),kod})});
 const auth=(q,r,n)=>tok.has(q.get('x-token')||q.query.t)?n():r.status(401).json({error:'Brak autoryzacji'});
 app.use(express.static(path.join(__dirname,'public')));
 app.get('/api/health',auth,(q,r)=>r.json({assemblyai:!!E.ASSEMBLYAI_API_KEY,anthropic:!!E.ANTHROPIC_API_KEY,pelna_analiza:!!(E.ASSEMBLYAI_API_KEY&&E.ANTHROPIC_API_KEY),test:!!db.prepare('select 1 from lektorzy where test=1').get(),model:E.ANTHROPIC_MODEL||'claude-sonnet-5-5'}));
@@ -110,14 +132,10 @@ db.prepare("insert into nagrania(orig,lektor_id,kursant_id,date,status,transcrip
 app.delete('/api/test',auth,(q,r)=>{['nagrania','kursanci','lektorzy'].forEach(t=>db.prepare(`delete from ${t} where test=1`).run());r.json({ok:1})});
 app.post('/api/wszystko/usun',auth,(q,r)=>{if(q.body.potwierdzenie!=='USUN')return r.sendStatus(400);['nagrania','problemy','przypisania','ankiety','quiz_wyniki','zadania','kursanci','lektorzy','quiz_pytania','standardy','ustawienia'].forEach(t=>db.prepare(`delete from ${t}`).run());fs.readdirSync(UP).forEach(f=>fs.unlink(path.join(UP,f),()=>{}));r.json({ok:1})});
 
-// ---- zmiana hasła (zapis do pliku .env, żeby przy zapomnianym haśle dało się je odczytać lokalnie) ----
-app.post('/api/haslo',auth,(q,r)=>{const{stare,nowe}=q.body||{},p=E.ADMIN_PASSWORD;
-if(!p||typeof stare!=='string'||!crypto.timingSafeEqual(h(p),h(stare)))return r.status(400).json({error:'Obecne hasło jest nieprawidłowe'});
-if(typeof nowe!=='string'||nowe.length<8||nowe.length>100)return r.status(400).json({error:'Nowe hasło musi mieć od 8 do 100 znaków'});
-if(/["\\\r\n]/.test(nowe)||nowe!==nowe.trim())return r.status(400).json({error:'Hasło nie może zawierać cudzysłowu, ukośnika ani spacji na początku/końcu'});
-const f=path.resolve('.env');let t='';try{t=fs.readFileSync(f,'utf8')}catch(e){}const line='ADMIN_PASSWORD="'+nowe+'"';
-t=/^ADMIN_PASSWORD=.*$/m.test(t)?t.replace(/^ADMIN_PASSWORD=.*$/m,()=>line):(t&&!t.endsWith('\n')?t+'\n':t)+line+'\n';
-try{fs.writeFileSync(f,t)}catch(e){return r.status(500).json({error:'Nie udało się zapisać pliku .env: '+e.message})}
-E.ADMIN_PASSWORD=nowe;const cur=q.get('x-token');tok.clear();tok.add(cur);r.json({ok:1})});
+// ---- zmiana hasła ----
+app.post('/api/haslo',auth,(q,r)=>{const{stare,nowe}=q.body||{},a=loadA();const w=lim(q);if(w)return r.status(429).json({error:'Za dużo prób. Spróbuj za '+w+' s'});
+if(!a||!shv(stare,a.pw)){bad(q);return r.status(400).json({error:'Obecne hasło jest nieprawidłowe'})}good(q);const e=pwErr(nowe);if(e)return r.status(400).json({error:e});
+try{saveA({pw:sh(nowe),rec:a.rec})}catch(x){return r.status(500).json({error:'Nie udało się zapisać hasła: '+x.message})}
+const cur=q.get('x-token');tok.clear();tok.add(cur);r.json({ok:1})});
 app.use((e,q,r,n)=>{console.error('Błąd serwera:',q.method,q.url,e);if(r.headersSent)return n(e);r.status(500).json({error:'Błąd serwera: '+e.message})});
 app.listen(+E.PORT||3000,E.HOST||'127.0.0.1',()=>console.log('Działa: http://'+(E.HOST||'127.0.0.1')+':'+(E.PORT||3000)));

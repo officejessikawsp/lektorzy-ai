@@ -21,6 +21,8 @@ Aplikacja desktopowa (Electron) dla menedżerki / głównego metodyka szkoły j�
 https://github.com/officejessikawsp/lektorzy-ai (prywatne). UWAGA: automatyczne aktualizacje z repozytorium prywatnego wymagają tokenu w zainstalowanej aplikacji; przy braku tokenu aktualizacja się nie pobierze (patrz Znane problemy).
 
 ## Znane problemy
+Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dostępem do Twojego konta Windows (baza i nagrania nie są szyfrowane w spoczynku; usunięcie `auth.json` resetuje hasło). Do tego służy blokada konta Windows i szyfrowanie dysku (BitLocker).
+
 | Data | Opis | Status |
 |---|---|---|
 | 2026-12-01 | Baner „Brak kompletu kluczy API" mimo posiadania kluczy: w wersji desktopowej klucze trzeba wpisać w pliku konfiguracji z menu Plik, nie w folderze projektu | wyjaśnione, do potwierdzenia |
@@ -31,6 +33,7 @@ https://github.com/officejessikawsp/lektorzy-ai (prywatne). UWAGA: automatyczne 
 | 2026-12-01 | Połączenia z AssemblyAI i Claude nietestowane na prawdziwych kluczach | otwarte |
 
 ## Historia zmian
+- **1.0.3 (2026-12-01)** – hasło tylko jako skrót scrypt+sól w `auth.json` (zamiast jawnego `ADMIN_PASSWORD` w .env), ustawianie własnego hasła przy pierwszym uruchomieniu, kod odzyskiwania, blokada po 5 błędnych próbach. UWAGA przy aktualizacji z 1.0.0–1.0.2: stare hasło z .env przestaje działać, przy pierwszym starcie pojawi się ekran ustawienia nowego hasła (dane nie są ruszane).
 - **1.0.2 (2026-12-01)** – zmiana hasła w Ustawieniach (zapis do .env), podpowiedź na ekranie logowania, jak odczytać zapomniane hasło.
 - **1.0.1 (2026-12-01)** – czytelny komunikat, którego klucza API brakuje; menu: Uruchom ponownie i przełącznik „Sprawdzaj aktualizacje przy uruchomieniu"; czystszy szablon .env (komentarze w osobnych liniach).
 - **1.0.0 (2026-12-01)** – pierwsza wersja desktopowa: Electron, dziennik claude_info, eksport diagnostyki, automatyczne aktualizacje przez GitHub Releases, serwer tylko lokalnie (127.0.0.1).
