@@ -49,8 +49,10 @@ app.use(express.static(path.join(__dirname,'public')));
 app.get('/api/health',auth,(q,r)=>r.json({assemblyai:!!E.ASSEMBLYAI_API_KEY,anthropic:!!E.ANTHROPIC_API_KEY,pelna_analiza:!!(E.ASSEMBLYAI_API_KEY&&E.ANTHROPIC_API_KEY),test:!!db.prepare('select 1 from lektorzy where test=1').get(),model:E.ANTHROPIC_MODEL||'claude-sonnet-5-5'}));
 // ---- nagrania ----
 const ok=/\.(mp3|wav|m4a|mp4|webm)$/i;
-const up=multer({storage:multer.diskStorage({destination:UP,filename:(q,f,c)=>c(null,crypto.randomBytes(16).toString('hex')+path.extname(f.originalname).toLowerCase())}),fileFilter:(q,f,c)=>c(null,ok.test(f.originalname)),limits:{fileSize:(+E.MAX_MB||500)*1048576}});
-app.post('/api/nagrania',auth,(q,r,n)=>up.array('files',100)(q,r,e=>{if(e){console.error('Błąd wgrywania:',e);return r.status(400).json({error:'Błąd wgrywania: '+(e.code=='LIMIT_FILE_SIZE'?'plik większy niż '+(E.MAX_MB||500)+' MB (zwiększ MAX_MB w .env)':e.message)})}n()}),(q,r)=>{const{lektor_id,kursant_id,date,comment}=q.body;if(!db.prepare('select 1 from lektorzy where id=?').get(lektor_id)||!db.prepare('select 1 from kursanci where id=?').get(kursant_id)){(q.files||[]).forEach(f=>fs.unlink(f.path,()=>{}));return r.status(400).json({error:'Wybierz istniejącego lektora i kursanta'})}
+const maxMB=()=>{const n=+E.MAX_MB;return n>0?n:3000};
+if(E.MAX_MB==='500'){try{setEnvKey('MAX_MB','3000');E.MAX_MB='3000';console.log('Limit pliku podniesiony ze starego 500 MB do 3000 MB')}catch(e){}}
+const mkUp=()=>multer({storage:multer.diskStorage({destination:UP,filename:(q,f,c)=>c(null,crypto.randomBytes(16).toString('hex')+path.extname(f.originalname).toLowerCase())}),fileFilter:(q,f,c)=>c(null,ok.test(f.originalname)),limits:{fileSize:maxMB()*1048576}});
+app.post('/api/nagrania',auth,(q,r,n)=>mkUp().array('files',100)(q,r,e=>{if(e){console.error('Błąd wgrywania:',e);return r.status(400).json({error:'Błąd wgrywania: '+(e.code=='LIMIT_FILE_SIZE'?'plik większy niż '+maxMB()+' MB (zwiększ limit w Ustawienia → Limit rozmiaru pliku)':e.message)})}n()}),(q,r)=>{const{lektor_id,kursant_id,date,comment}=q.body;if(!db.prepare('select 1 from lektorzy where id=?').get(lektor_id)||!db.prepare('select 1 from kursanci where id=?').get(kursant_id)){(q.files||[]).forEach(f=>fs.unlink(f.path,()=>{}));return r.status(400).json({error:'Wybierz istniejącego lektora i kursanta'})}
 const ins=db.prepare('insert into nagrania(file,orig,lektor_id,kursant_id,date,comment) values(?,?,?,?,?,?)');(q.files||[]).forEach(f=>ins.run(f.filename,f.originalname,lektor_id,kursant_id,date||new Date().toISOString().slice(0,10),comment||''));r.json({dodano:(q.files||[]).length})});
 app.get('/api/nagrania',auth,(q,r)=>r.json(db.prepare('select id,orig,lektor_id,kursant_id,date,status,error,ratio,role_conf,created from nagrania order by id desc').all()));
 app.get('/api/nagrania/:id',auth,(q,r)=>{const x=db.prepare('select * from nagrania where id=?').get(q.params.id);x?r.json(x):r.sendStatus(404)});
@@ -140,7 +142,7 @@ const cur=q.get('x-token');tok.clear();tok.add(cur);r.json({ok:1})});
 
 // ---- klucze API: zapis do .env z poziomu Ustawień (bez restartu); klucze nigdy nie wracają do przeglądarki ----
 const KEYS={anthropic:'ANTHROPIC_API_KEY',assemblyai:'ASSEMBLYAI_API_KEY'};
-const keySt=()=>Object.fromEntries(Object.entries(KEYS).map(([k,v])=>[k,{ustawiony:!!E[v],koncowka:E[v]?'…'+String(E[v]).slice(-4):''}]));
+const keySt=()=>({...Object.fromEntries(Object.entries(KEYS).map(([k,v])=>[k,{ustawiony:!!E[v],koncowka:E[v]?'…'+String(E[v]).slice(-4):''}])),limit_mb:maxMB()});
 function setEnvKey(name,val){const f=path.resolve('.env');let t='';try{t=fs.readFileSync(f,'utf8')}catch(e){}const re=new RegExp('^'+name+'=.*$','m');
 if(val){const line=name+'='+val;t=re.test(t)?t.replace(re,()=>line):(t&&!/\n$/.test(t)?t+'\n':t)+line+'\n'}else if(re.test(t)){t=t.replace(re,name+'=')}else t+=(t&&!/\n$/.test(t)?'\n':'')+name+'=\n';fs.writeFileSync(f,t)}
 app.get('/api/klucze',auth,(q,r)=>r.json(keySt()));
@@ -148,6 +150,7 @@ app.post('/api/klucze',auth,(q,r)=>{const b=q.body||{},plan=[];for(const[k,name]
 if(v&&!/^[A-Za-z0-9_\-]{10,300}$/.test(v))return r.status(400).json({error:'Klucz '+name+' ma nieprawidłowy format. Wklej sam klucz, bez spacji, cudzysłowów i nazwy zmiennej.'});plan.push([name,v])}
 try{plan.forEach(([n,v])=>setEnvKey(n,v))}catch(e){console.error('Zapis .env:',e);return r.status(500).json({error:'Nie udało się zapisać pliku .env: '+e.message})}
 plan.forEach(([n,v])=>{if(v)E[n]=v;else delete E[n]});r.json(keySt())});
+app.post('/api/limit',auth,(q,r)=>{const n=Math.floor(+(q.body||{}).mb);if(!(n>=10&&n<=20000))return r.status(400).json({error:'Podaj liczbę od 10 do 20000 (MB)'});try{setEnvKey('MAX_MB',String(n))}catch(e){return r.status(500).json({error:'Nie udało się zapisać .env: '+e.message})}E.MAX_MB=String(n);r.json({limit_mb:n})});
 app.post('/api/klucze/test',auth,async(q,r)=>{const out={};const tm=()=>AbortSignal.timeout(15000);
 const chk=async(name,go)=>{if(!E[name]){out[name]={status:'brak'};return}try{const x=await go();out[name]=x.status==401||x.status==403?{status:'odrzucony',info:'Usługa odrzuciła ten klucz (błąd '+x.status+').'}:x.ok?{status:'ok'}:{status:'nieznany',info:'Usługa odpowiedziała błędem '+x.status+'.'}}catch(e){out[name]={status:'nieznany',info:'Nie udało się połączyć z usługą: '+e.message}}};
 await chk('ANTHROPIC_API_KEY',()=>fetch('https://api.anthropic.com/v1/models?limit=1',{headers:{'x-api-key':E.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01'},signal:tm()}));
