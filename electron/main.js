@@ -46,6 +46,9 @@ function checkUpdates(manual) {
     autoUpdater.checkForUpdates().catch(e => log('ERROR', 'checkForUpdates', e));
   } catch (e) { log('ERROR', 'updater init', e); }
 }
+const SET = path.join(UD, 'settings.json');
+const loadSet = () => { try { return JSON.parse(fs.readFileSync(SET, 'utf8')); } catch (e) { return {}; } };
+const saveSet = o => { try { fs.writeFileSync(SET, JSON.stringify({ ...loadSet(), ...o })); } catch (e) { log('ERROR', 'settings', e); } };
 let win;
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(async () => {
@@ -54,7 +57,9 @@ app.whenReady().then(async () => {
       { label: 'Otwórz plik konfiguracji (.env)', click: () => shell.openPath(ENV) },
       { label: 'Otwórz folder danych', click: () => shell.openPath(UD) },
       { label: 'Eksportuj dane diagnostyczne (claude_info)', click: exportInfo },
-      { label: 'Sprawdź aktualizacje', click: () => checkUpdates(true) },
+      { label: 'Sprawdź aktualizacje teraz', click: () => checkUpdates(true) },
+      { label: 'Sprawdzaj aktualizacje przy uruchomieniu', type: 'checkbox', checked: loadSet().autoUpdate !== false, click: i => saveSet({ autoUpdate: i.checked }) },
+      { label: 'Uruchom ponownie (po zmianie .env)', click: () => { app.relaunch(); app.exit(0); } },
       { type: 'separator' }, { label: 'Zakończ', role: 'quit' } ] },
     { label: 'Widok', submenu: [{ role: 'reload', label: 'Odśwież' }, { role: 'togglefullscreen', label: 'Pełny ekran' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }] }
   ]));
@@ -64,6 +69,6 @@ app.whenReady().then(async () => {
   win.webContents.on('render-process-gone', (e, d) => log('ERROR', 'render-process-gone', d));
   win.webContents.session.on('will-download', (e, item) => log('INFO', 'pobieranie', item.getFilename()));
   try { await waitPort(); await win.loadURL('http://127.0.0.1:' + PORT); } catch (e) { log('ERROR', 'ładowanie', e); dialog.showErrorBox('Błąd', String(e.message)); }
-  setTimeout(() => checkUpdates(false), 5000);
+  setTimeout(() => { if (loadSet().autoUpdate !== false) checkUpdates(false); }, 5000);
 });
 app.on('window-all-closed', () => app.quit());

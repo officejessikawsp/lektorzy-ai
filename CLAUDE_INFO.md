@@ -23,6 +23,7 @@ https://github.com/officejessikawsp/lektorzy-ai (prywatne). UWAGA: automatyczne 
 ## Znane problemy
 | Data | Opis | Status |
 |---|---|---|
+| 2026-12-01 | Baner „Brak kompletu kluczy API" mimo posiadania kluczy: w wersji desktopowej klucze trzeba wpisać w pliku konfiguracji z menu Plik, nie w folderze projektu | wyjaśnione, do potwierdzenia |
 | 2026-12-01 | Błąd 500 przy wgrywaniu nagrań (przyczyna niepotwierdzona; dodano czytelny komunikat i log) | do potwierdzenia |
 | 2026-12-01 | Wersja desktopowa nieprzetestowana w tym środowisku (brak Windowsa/Electrona) | otwarte |
 | 2026-12-01 | Repozytorium prywatne: electron-updater nie pobierze aktualizacji bez tokenu GitHub (do decyzji: repo publiczne albo token) | otwarte |
@@ -30,4 +31,5 @@ https://github.com/officejessikawsp/lektorzy-ai (prywatne). UWAGA: automatyczne 
 | 2026-12-01 | Połączenia z AssemblyAI i Claude nietestowane na prawdziwych kluczach | otwarte |
 
 ## Historia zmian
+- **1.0.1 (2026-12-01)** – czytelny komunikat, którego klucza API brakuje; menu: Uruchom ponownie i przełącznik „Sprawdzaj aktualizacje przy uruchomieniu"; czystszy szablon .env (komentarze w osobnych liniach).
 - **1.0.0 (2026-12-01)** – pierwsza wersja desktopowa: Electron, dziennik claude_info, eksport diagnostyki, automatyczne aktualizacje przez GitHub Releases, serwer tylko lokalnie (127.0.0.1).
