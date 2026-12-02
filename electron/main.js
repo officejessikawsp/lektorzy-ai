@@ -33,6 +33,7 @@ function exportInfo() {
 }
 function checkUpdates(manual) {
   if (!app.isPackaged) { if (manual) dialog.showMessageBox({ message: 'Aktualizacje działają tylko w zainstalowanej aplikacji.' }); return; }
+  if (process.platform === 'darwin') { if (manual) dialog.showMessageBox({ message: 'Na Macu aktualizacja jest ręczna.', detail: 'Pobierz najnowszy plik .dmg ze strony:\nhttps://github.com/officejessikawsp/lektorzy-ai/releases/latest\ni zainstaluj go tak jak za pierwszym razem (dane zostaną zachowane).' }); return; }
   try {
     const { autoUpdater } = require('electron-updater');
     autoUpdater.logger = { info: m => log('INFO', 'updater', m), warn: m => log('WARN', 'updater', m), error: m => log('ERROR', 'updater', m), debug() {} };
@@ -57,6 +58,7 @@ let win;
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     { label: 'Plik', submenu: [
       { label: 'Otwórz plik konfiguracji (.env)', click: () => shell.openPath(ENV) },
       { label: 'Otwórz folder danych', click: () => shell.openPath(UD) },
@@ -69,6 +71,7 @@ app.whenReady().then(async () => {
       { type: 'separator' },
       { label: 'Uruchom ponownie (po zmianie .env)', click: () => { app.relaunch(); app.exit(0); } },
       { type: 'separator' }, { label: 'Zakończ', role: 'quit' } ] },
+    { label: 'Edycja', submenu: [{ role: 'undo', label: 'Cofnij' }, { role: 'redo', label: 'Ponów' }, { type: 'separator' }, { role: 'cut', label: 'Wytnij' }, { role: 'copy', label: 'Kopiuj' }, { role: 'paste', label: 'Wklej' }, { role: 'selectAll', label: 'Zaznacz wszystko' }] },
     { label: 'Widok', submenu: [{ role: 'reload', label: 'Odśwież' }, { role: 'togglefullscreen', label: 'Pełny ekran' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }] }
   ]));
   win = new BrowserWindow({ width: 1280, height: 860, title: 'Centrum jakości lektorów', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });

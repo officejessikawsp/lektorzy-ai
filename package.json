@@ -1,7 +1,7 @@
 {
   "name": "lektorzy-ai",
   "productName": "Centrum jakości lektorów",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Zarządzanie lektorami, kursantami i analiza nagrań",
   "main": "electron/main.js",
   "author": "Centrum jakości lektorów",
@@ -9,7 +9,8 @@
     "start": "node server.js",
     "app": "electron .",
     "dist": "electron-builder --win --publish never",
-    "release": "electron-builder --win --publish always"
+    "release": "electron-builder --win --publish always",
+    "dist:mac": "electron-builder --mac --publish never"
   },
   "dependencies": {
     "better-sqlite3": "^11.0.0",
@@ -23,14 +24,54 @@
     "electron": "^33.0.0",
     "electron-builder": "^25.1.8"
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "build": {
     "appId": "pl.lektorzy.centrum",
     "productName": "Centrum jakości lektorów",
-    "files": ["server.js", "public/**/*", "electron/**/*", ".env.example", "package.json"],
-    "asarUnpack": ["**/*.node"],
-    "win": { "target": "nsis" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "deleteAppDataOnUninstall": false },
-    "publish": [{ "provider": "github", "owner": "officejessikawsp", "repo": "lektorzy-ai", "releaseType": "release" }]
+    "files": [
+      "server.js",
+      "public/**/*",
+      "electron/**/*",
+      ".env.example",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "officejessikawsp",
+        "repo": "lektorzy-ai",
+        "releaseType": "release"
+      }
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.business",
+      "identity": null,
+      "artifactName": "lektorzy-ai-${version}-mac-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "Centrum jakości lektorów"
+    }
   }
 }
