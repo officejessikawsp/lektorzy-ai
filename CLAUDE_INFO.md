@@ -51,3 +51,10 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 - **1.0.2 (2026-12-01)** – zmiana hasła w Ustawieniach (zapis do .env), podpowiedź na ekranie logowania, jak odczytać zapomniane hasło.
 - **1.0.1 (2026-12-01)** – czytelny komunikat, którego klucza API brakuje; menu: Uruchom ponownie i przełącznik „Sprawdzaj aktualizacje przy uruchomieniu"; czystszy szablon .env (komentarze w osobnych liniach).
 - **1.0.0 (2026-12-01)** – pierwsza wersja desktopowa: Electron, dziennik claude_info, eksport diagnostyki, automatyczne aktualizacje przez GitHub Releases, serwer tylko lokalnie (127.0.0.1).
+
+## 1.4.0 – teczki, podsumowania okresów, import kursów
+- Lektorzy/Kursanci: lista ze statystykami (lekcje, średnia, ostatnia lekcja, trend) i wyszukiwarką; osobna teczka każdej osoby z zakładkami (przegląd, wszystkie lekcje, zmiany, podsumowania okresów, wiadomości, notatki).
+- Podsumowania okresów (tydzień/miesiąc/cały okres/własne daty) dla lektora, kursanta i całego zespołu: POST /api/podsumowania, tabela `podsumowania`, edytowalny raport dla menedżera i wiadomość dla lektora.
+- Pamięć lekcji: analiza porównuje się z 5 ostatnimi lekcjami pary lektor–kursant i 4 innymi lekcjami lektora.
+- Import kursów CSV (/api/import-kursy), pola kursanta kurs_typ/uczestnicy/kurs_nazwa; /api/statystyki.
+- Opinie kursantów w osobnej zakładce; „Feedback” → „Wiadomości dla lektorów”.
