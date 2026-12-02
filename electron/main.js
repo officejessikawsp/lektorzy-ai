@@ -13,10 +13,13 @@ process.on('unhandledRejection', e => log('ERROR', 'unhandledRejection', e));
 log('INFO', 'Start aplikacji v' + app.getVersion());
 
 process.chdir(UD);
+const SETF = path.join(UD, 'settings.json');
+const SERVER = (() => { try { return JSON.parse(fs.readFileSync(SETF, 'utf8')).serverUrl || ''; } catch (e) { return ''; } })();
+if (SERVER) log('INFO', 'Tryb klienta: łączenie z serwerem zespołu ' + SERVER);
 const ENV = path.join(UD, '.env');
 if (!fs.existsSync(ENV)) { try { fs.copyFileSync(path.join(__dirname, '..', '.env.example'), ENV); } catch (e) { log('ERROR', 'tworzenie .env', e); } }
 Object.assign(process.env, { UPLOAD_DIR: path.join(UD, 'storage'), DB_FILE: path.join(UD, 'data.db'), PORT: String(PORT), HOST: '127.0.0.1' });
-try { require('../server.js'); } catch (e) { log('ERROR', 'Start serwera', e); app.whenReady().then(() => { dialog.showErrorBox('Błąd uruchomienia', String(e.message)); app.quit(); }); }
+try { if (!SERVER) require('../server.js'); } catch (e) { log('ERROR', 'Start serwera', e); app.whenReady().then(() => { dialog.showErrorBox('Błąd uruchomienia', String(e.message)); app.quit(); }); }
 
 const waitPort = () => new Promise((ok, fail) => { let n = 0; const t = () => { const s = net.connect(PORT, '127.0.0.1'); s.on('connect', () => { s.destroy(); ok(); }); s.on('error', () => { s.destroy(); ++n > 60 ? fail(new Error('Serwer nie odpowiada')) : setTimeout(t, 500); }); }; t(); });
 function exportInfo() {
@@ -41,9 +44,15 @@ function checkUpdates(manual) {
     autoUpdater.checkForUpdates().catch(e => log('ERROR', 'checkForUpdates', e));
   } catch (e) { log('ERROR', 'updater init', e); }
 }
-const SET = path.join(UD, 'settings.json');
+const SET = SETF;
 const loadSet = () => { try { return JSON.parse(fs.readFileSync(SET, 'utf8')); } catch (e) { return {}; } };
 const saveSet = o => { try { fs.writeFileSync(SET, JSON.stringify({ ...loadSet(), ...o })); } catch (e) { log('ERROR', 'settings', e); } };
+function connectServer() {
+  const u = clipboard.readText().trim().replace(/\/+$/, '');
+  if (!/^https:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(u)) { dialog.showMessageBox({ type: 'info', message: 'Najpierw skopiuj adres serwera zespołu', detail: 'Skopiuj adres (np. https://lektorzy.twojadomena.pl) do schowka i wybierz tę opcję jeszcze raz. Adres musi zaczynać się od https://' }); return; }
+  const r = dialog.showMessageBoxSync({ type: 'question', buttons: ['Połącz', 'Anuluj'], defaultId: 1, message: 'Połączyć program z serwerem zespołu?', detail: u + '\n\nOd teraz dane (lektorzy, kursanci, nagrania, analizy) będą na tym serwerze, a nie na tym komputerze. Dotychczasowe dane lokalne zostają na dysku, ale nie będą widoczne w tym trybie (wrócisz do nich opcją „Wróć do trybu lokalnego”).' });
+  if (r === 0) { saveSet({ serverUrl: u }); app.relaunch(); app.exit(0); }
+}
 let win;
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(async () => {
@@ -54,6 +63,10 @@ app.whenReady().then(async () => {
       { label: 'Eksportuj dane diagnostyczne (claude_info)', click: exportInfo },
       { label: 'Sprawdź aktualizacje teraz', click: () => checkUpdates(true) },
       { label: 'Sprawdzaj aktualizacje przy uruchomieniu', type: 'checkbox', checked: loadSet().autoUpdate !== false, click: i => saveSet({ autoUpdate: i.checked }) },
+      { label: SERVER ? 'Serwer zespołu: ' + SERVER : 'Tryb: lokalny (dane tylko na tym komputerze)', enabled: false },
+      { label: 'Połącz z serwerem zespołu (adres ze schowka)…', click: connectServer },
+      ...(SERVER ? [{ label: 'Wróć do trybu lokalnego', click: () => { saveSet({ serverUrl: '' }); app.relaunch(); app.exit(0); } }] : []),
+      { type: 'separator' },
       { label: 'Uruchom ponownie (po zmianie .env)', click: () => { app.relaunch(); app.exit(0); } },
       { type: 'separator' }, { label: 'Zakończ', role: 'quit' } ] },
     { label: 'Widok', submenu: [{ role: 'reload', label: 'Odśwież' }, { role: 'togglefullscreen', label: 'Pełny ekran' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }] }
@@ -63,7 +76,7 @@ app.whenReady().then(async () => {
   win.webContents.on('did-fail-load', (e, c, d) => log('ERROR', 'did-fail-load', c, d));
   win.webContents.on('render-process-gone', (e, d) => log('ERROR', 'render-process-gone', d));
   win.webContents.session.on('will-download', (e, item) => log('INFO', 'pobieranie', item.getFilename()));
-  try { await waitPort(); await win.loadURL('http://127.0.0.1:' + PORT); } catch (e) { log('ERROR', 'ładowanie', e); dialog.showErrorBox('Błąd', String(e.message)); }
+  try { if (SERVER) { await win.loadURL(SERVER); } else { await waitPort(); await win.loadURL('http://127.0.0.1:' + PORT); } } catch (e) { log('ERROR', 'ładowanie', e); dialog.showErrorBox('Błąd', String(e.message)); }
   setTimeout(() => { if (loadSet().autoUpdate !== false) checkUpdates(false); }, 5000);
 });
 app.on('window-all-closed', () => app.quit());

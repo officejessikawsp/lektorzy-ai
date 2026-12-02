@@ -1,0 +1,26 @@
+# Serwer zespołu: aplikacja + automatyczny HTTPS (Caddy).
+# Wymagane: domena skierowana (rekord A) na adres IP serwera, porty 80 i 443 otwarte.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    # Klucze API wklejasz po zalogowaniu w Ustawienia → Klucze API (zapisują się w ./dane/.env)
+    volumes:
+      - ./dane:/data
+    expose:
+      - "3000"
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${DOMAIN}
+    volumes:
+      - ./serwer/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - app
+volumes:
+  caddy_data:

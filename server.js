@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express=require('express'),Database=require('better-sqlite3'),multer=require('multer'),crypto=require('crypto'),fs=require('fs'),path=require('path'),helmet=require('helmet');
-const E=process.env,UP=path.resolve(E.UPLOAD_DIR||'./storage');fs.mkdirSync(UP,{recursive:true});
+const E=process.env,ENVF=path.join(path.dirname(path.resolve(E.DB_FILE||'./data.db')),'.env');try{require('dotenv').config({path:ENVF})}catch(e){}
+const UP=path.resolve(E.UPLOAD_DIR||'./storage');fs.mkdirSync(UP,{recursive:true});
 const db=new Database(E.DB_FILE||'./data.db');db.pragma('journal_mode=WAL');db.pragma('foreign_keys=ON');
 db.exec(`
 create table if not exists lektorzy(id integer primary key,name text not null,langs text,level text default 'Junior',status text default 'Aktywny',notes text,test integer default 0,created text default(datetime('now')));
@@ -21,31 +22,59 @@ const DEF={sla_weryfikacja_h:48,sla_feedback_h:48,sla_onboarding_h:72,sla_standa
 const cfg=()=>{const o={...DEF};db.prepare('select * from ustawienia').all().forEach(r=>o[r.k]=+r.v);return o};
 const T={lektorzy:['name','langs','level','status','notes'],kursanci:['name','lektor_id','lang','level','goals','expectations','start_date','end_date','seasonal','end_reason_not_lektor','notes'],standardy:['t','pri','lang','note'],ankiety:['kursant_id','lektor_id','date','score','comment'],quiz_pytania:['q','opts','correct','topic'],zadania:['lektor_id','kursant_id','date','checked','note']};
 const app=express();app.use(helmet({contentSecurityPolicy:false}));app.use(express.json({limit:'1mb'}));app.use(express.text({type:'text/csv',limit:'2mb'}));
-const tok=new Set(),h=s=>crypto.createHash('sha256').update(String(s)).digest();
-// ---- hasło: tylko zaszyfrowany skrót (scrypt + sól) w pliku auth.json, nigdy jawnie ----
+const tok=new Map(),h=s=>crypto.createHash('sha256').update(String(s)).digest();
 const AUTHF=path.join(path.dirname(path.resolve(E.DB_FILE||'./data.db')),'auth.json');
 const sh=(v,salt)=>{salt=salt||crypto.randomBytes(16);return'scrypt$'+salt.toString('hex')+'$'+crypto.scryptSync(String(v),salt,64).toString('hex')};
 const shv=(v,st)=>{try{const[a,sa,hh]=String(st).split('$');if(a!=='scrypt')return false;const x=crypto.scryptSync(String(v),Buffer.from(sa,'hex'),64),y=Buffer.from(hh,'hex');return x.length==y.length&&crypto.timingSafeEqual(x,y)}catch(e){return false}};
 const loadA=()=>{try{return JSON.parse(fs.readFileSync(AUTHF,'utf8'))}catch(e){return null}};
 const saveA=o=>fs.writeFileSync(AUTHF,JSON.stringify(o),{mode:0o600});
 const newCode=()=>crypto.randomBytes(8).toString('hex').toUpperCase().match(/.{4}/g).join('-');
-const fails={};const lim=(q)=>{const k=q.socket?.remoteAddress||'x',f=fails[k]=fails[k]||{n:0,t:0};if(Date.now()<f.t)return Math.ceil((f.t-Date.now())/1000);return 0};
-const bad=(q)=>{const f=fails[q.socket?.remoteAddress||'x'];f.n++;if(f.n>=5){f.t=Date.now()+60000;f.n=0}};
-const good=(q)=>{delete fails[q.socket?.remoteAddress||'x']};
-const mk=()=>{const t=crypto.randomBytes(24).toString('hex');tok.add(t);return t};
+const ipOf=q=>E.TRUST_PROXY==='1'?(String(q.get('x-forwarded-for')||'').split(',').pop().trim()||q.socket?.remoteAddress||'x'):(q.socket?.remoteAddress||'x');
+const fails={};const lim=(q)=>{const k=ipOf(q),f=fails[k]=fails[k]||{n:0,t:0};if(Date.now()<f.t)return Math.ceil((f.t-Date.now())/1000);return 0};
+const bad=(q)=>{const f=fails[ipOf(q)]=fails[ipOf(q)]||{n:0,t:0};f.n++;if(f.n>=5){f.t=Date.now()+60000;f.n=0}};
+const good=(q)=>{delete fails[ipOf(q)]};
+
+// ---- konta zespołu: każda osoba ma własne konto (hasło tylko jako skrót scrypt), wszystkie widzą dane zespołu ----
+db.exec("create table if not exists uzytkownicy(id integer primary key,name text unique collate nocase,pw text,rec text,role text default 'user',active integer default 1,created text default(datetime('now')))");
+['lektorzy','kursanci','nagrania','opinie'].forEach(t=>{try{db.exec(`alter table ${t} add column owner_id integer`)}catch(e){}});
+const nu=()=>db.prepare('select count(*) n from uzytkownicy').get().n;
+const claim=(uid)=>['lektorzy','kursanci','nagrania','opinie'].forEach(t=>db.prepare(`update ${t} set owner_id=? where owner_id is null`).run(uid));
+(()=>{const a=loadA();if(nu()==0&&a&&a.pw){const id=db.prepare("insert into uzytkownicy(name,pw,rec,role) values('Menedżer',?,?,'admin')").run(a.pw,a.rec).lastInsertRowid;claim(id);try{fs.renameSync(AUTHF,AUTHF.replace(/auth\.json$/,'auth.migrated.json'))}catch(e){}console.log('[KONTA] przeniesiono dotychczasowe hasło na konto „Menedżer” (administrator); wszystkie dotychczasowe dane przypisano do tego konta')}else if(nu()>0)claim(db.prepare("select id from uzytkownicy where role='admin' order by id limit 1").get().id)})();
+const mk=u=>{const t=crypto.randomBytes(24).toString('hex');tok.set(t,u.id);return t};
+const pub=u=>({id:u.id,name:u.name,role:u.role});
 const pwErr=v=>typeof v!=='string'||v.length<8||v.length>100?'Hasło musi mieć od 8 do 100 znaków':null;
-app.get('/api/status',(q,r)=>r.json({skonfigurowane:!!loadA()}));
-app.post('/api/konfiguracja',(q,r)=>{if(loadA())return r.status(403).json({error:'Hasło jest już ustawione'});const e=pwErr(q.body?.haslo);if(e)return r.status(400).json({error:e});
-const kod=newCode();try{saveA({pw:sh(q.body.haslo),rec:sh(kod)})}catch(x){return r.status(500).json({error:'Nie udało się zapisać hasła: '+x.message})}
-try{const f=path.resolve('.env');let t=fs.readFileSync(f,'utf8');fs.writeFileSync(f,t.replace(/^ADMIN_PASSWORD=.*\r?\n?/m,''))}catch(x){}
-r.json({token:mk(),kod})});
-app.post('/api/login',(q,r)=>{const a=loadA();if(!a)return r.status(409).json({error:'Najpierw ustaw hasło'});const w=lim(q);if(w)return r.status(429).json({error:'Za dużo prób. Spróbuj za '+w+' s'});
-if(!shv(q.body?.password,a.pw)){bad(q);return setTimeout(()=>r.status(401).json({error:'Błędne hasło'}),600)}good(q);r.json({token:mk()})});
-app.post('/api/haslo/odzyskaj',(q,r)=>{const a=loadA();if(!a)return r.status(409).json({error:'Najpierw ustaw hasło'});const w=lim(q);if(w)return r.status(429).json({error:'Za dużo prób. Spróbuj za '+w+' s'});
-const e=pwErr(q.body?.nowe);if(e)return r.status(400).json({error:e});const k=String(q.body?.kod||'').toUpperCase().replace(/[^0-9A-F]/g,'').replace(/(.{4})(?=.)/g,'$1-');
-if(!shv(k,a.rec)){bad(q);return setTimeout(()=>r.status(401).json({error:'Nieprawidłowy kod odzyskiwania'}),600)}good(q);
-const kod=newCode();try{saveA({pw:sh(q.body.nowe),rec:sh(kod)})}catch(x){return r.status(500).json({error:x.message})}tok.clear();r.json({token:mk(),kod})});
-const auth=(q,r,n)=>tok.has(q.get('x-token')||q.query.t)?n():r.status(401).json({error:'Brak autoryzacji'});
+const nameErr=v=>typeof v!=='string'||v.trim().length<2||v.trim().length>40?'Nazwa konta musi mieć od 2 do 40 znaków':null;
+const byName=n=>db.prepare('select * from uzytkownicy where name=? and active=1').get(String(n||'').trim());
+app.get('/api/status',(q,r)=>r.json({skonfigurowane:nu()>0}));
+app.post('/api/konfiguracja',(q,r)=>{if(nu()>0)return r.status(403).json({error:'Konta są już skonfigurowane'});const ne=nameErr(q.body?.nazwa);if(ne)return r.status(400).json({error:ne});const e=pwErr(q.body?.haslo);if(e)return r.status(400).json({error:e});
+const kod=newCode();let u;try{const id=db.prepare("insert into uzytkownicy(name,pw,rec,role) values(?,?,?,'admin')").run(q.body.nazwa.trim(),sh(q.body.haslo),sh(kod)).lastInsertRowid;claim(id);u=db.prepare('select * from uzytkownicy where id=?').get(id)}catch(x){return r.status(500).json({error:'Nie udało się zapisać konta: '+x.message})}
+r.json({token:mk(u),kod,uzytkownik:pub(u)})});
+app.post('/api/login',(q,r)=>{if(!nu())return r.status(409).json({error:'Najpierw utwórz konto'});const w=lim(q);if(w)return r.status(429).json({error:'Za dużo prób. Spróbuj za '+w+' s'});
+let u=byName(q.body?.nazwa);if(!u&&!String(q.body?.nazwa||'').trim()&&nu()==1)u=db.prepare('select * from uzytkownicy where active=1').get();
+if(!u||!shv(q.body?.password,u.pw)){bad(q);return setTimeout(()=>r.status(401).json({error:'Błędna nazwa konta lub hasło'}),600)}good(q);r.json({token:mk(u),uzytkownik:pub(u)})});
+app.post('/api/haslo/odzyskaj',(q,r)=>{const w=lim(q);if(w)return r.status(429).json({error:'Za dużo prób. Spróbuj za '+w+' s'});
+const e=pwErr(q.body?.nowe);if(e)return r.status(400).json({error:e});const u=byName(q.body?.nazwa)||(nu()==1?db.prepare('select * from uzytkownicy where active=1').get():null);const k=String(q.body?.kod||'').toUpperCase().replace(/[^0-9A-F]/g,'').replace(/(.{4})(?=.)/g,'$1-');
+if(!u||!shv(k,u.rec)){bad(q);return setTimeout(()=>r.status(401).json({error:'Nieprawidłowa nazwa konta lub kod odzyskiwania'}),600)}good(q);
+const kod=newCode();try{db.prepare('update uzytkownicy set pw=?,rec=? where id=?').run(sh(q.body.nowe),sh(kod),u.id)}catch(x){return r.status(500).json({error:x.message})}[...tok].forEach(([t,id])=>{if(id==u.id)tok.delete(t)});r.json({token:mk(u),kod,uzytkownik:pub(u)})});
+const auth=(q,r,n)=>{const id=tok.get(q.get('x-token')||q.query.t);const u=id&&db.prepare('select id,name,role from uzytkownicy where id=? and active=1').get(id);if(!u)return r.status(401).json({error:'Brak autoryzacji'});q.user=u;n()};
+const adm=(q,r,n)=>q.user.role=='admin'?n():r.status(403).json({error:'Tylko administrator (Menedżer) może to zrobić'});
+// widok danych: nagłówek x-widok = 'all' (cały zespół) albo id konta; domyślnie własne dane
+const vw=q=>{const v=q.get('x-widok');return v==='all'?null:(+v>0?+v:q.user.id)};
+const OW=(q,col='owner_id')=>{const v=vw(q);return v?{w:` where ${col}=?`,a:[v],and:` and ${col}=?`}:{w:'',a:[],and:''}};
+app.get('/api/ja',auth,(q,r)=>r.json(pub(q.user)));
+app.get('/api/uzytkownicy',auth,(q,r)=>r.json(db.prepare('select id,name,role,active from uzytkownicy order by id').all()));
+app.post('/api/uzytkownicy',auth,adm,(q,r)=>{const ne=nameErr(q.body?.nazwa);if(ne)return r.status(400).json({error:ne});const e=pwErr(q.body?.haslo);if(e)return r.status(400).json({error:e});const role=q.body.rola=='admin'?'admin':'user';
+if(db.prepare('select 1 from uzytkownicy where name=?').get(q.body.nazwa.trim()))return r.status(400).json({error:'Konto o tej nazwie już istnieje'});const kod=newCode();
+const id=db.prepare('insert into uzytkownicy(name,pw,rec,role) values(?,?,?,?)').run(q.body.nazwa.trim(),sh(q.body.haslo),sh(kod),role).lastInsertRowid;r.json({id,kod})});
+app.put('/api/uzytkownicy/:id',auth,adm,(q,r)=>{const u=db.prepare('select * from uzytkownicy where id=?').get(q.params.id);if(!u)return r.sendStatus(404);const b=q.body||{};let kod=null;
+const admins=db.prepare("select count(*) n from uzytkownicy where role='admin' and active=1").get().n;
+if(b.rola!==undefined&&b.rola!=u.role&&u.role=='admin'&&u.active&&admins<2)return r.status(400).json({error:'Musi zostać co najmniej jeden administrator'});
+if(b.aktywny===false&&u.role=='admin'&&u.active&&admins<2)return r.status(400).json({error:'Nie można wyłączyć ostatniego administratora'});
+if(b.nazwa!==undefined){const ne=nameErr(b.nazwa);if(ne)return r.status(400).json({error:ne});const d=db.prepare('select id from uzytkownicy where name=? and id!=?').get(b.nazwa.trim(),u.id);if(d)return r.status(400).json({error:'Konto o tej nazwie już istnieje'});db.prepare('update uzytkownicy set name=? where id=?').run(b.nazwa.trim(),u.id)}
+if(b.rola!==undefined)db.prepare('update uzytkownicy set role=? where id=?').run(b.rola=='admin'?'admin':'user',u.id);
+if(b.aktywny!==undefined){db.prepare('update uzytkownicy set active=? where id=?').run(b.aktywny?1:0,u.id);if(!b.aktywny)[...tok].forEach(([t,id])=>{if(id==u.id)tok.delete(t)})}
+if(b.haslo!==undefined){const e=pwErr(b.haslo);if(e)return r.status(400).json({error:e});kod=newCode();db.prepare('update uzytkownicy set pw=?,rec=? where id=?').run(sh(b.haslo),sh(kod),u.id);[...tok].forEach(([t,id])=>{if(id==u.id)tok.delete(t)})}
+r.json({ok:1,kod})});
 app.use(express.static(path.join(__dirname,'public')));
 app.get('/api/health',auth,(q,r)=>r.json({assemblyai:!!E.ASSEMBLYAI_API_KEY,anthropic:!!E.ANTHROPIC_API_KEY,pelna_analiza:!!(E.ASSEMBLYAI_API_KEY&&E.ANTHROPIC_API_KEY),test:!!db.prepare('select 1 from lektorzy where test=1').get(),model:E.ANTHROPIC_MODEL||'claude-sonnet-5-5'}));
 // ---- nagrania ----
@@ -54,8 +83,8 @@ const maxMB=()=>{const n=+E.MAX_MB;return n>0?n:3000};
 if(E.MAX_MB==='500'){try{setEnvKey('MAX_MB','3000');E.MAX_MB='3000';console.log('Limit pliku podniesiony ze starego 500 MB do 3000 MB')}catch(e){}}
 const mkUp=()=>multer({storage:multer.diskStorage({destination:UP,filename:(q,f,c)=>c(null,crypto.randomBytes(16).toString('hex')+path.extname(f.originalname).toLowerCase())}),fileFilter:(q,f,c)=>c(null,ok.test(f.originalname)),limits:{fileSize:maxMB()*1048576}});
 app.post('/api/nagrania',auth,(q,r,n)=>mkUp().array('files',100)(q,r,e=>{if(e){console.error('Błąd wgrywania:',e);return r.status(400).json({error:'Błąd wgrywania: '+(e.code=='LIMIT_FILE_SIZE'?'plik większy niż '+maxMB()+' MB (zwiększ limit w Ustawienia → Limit rozmiaru pliku)':e.message)})}n()}),(q,r)=>{const{lektor_id,kursant_id,date,comment}=q.body;if(!db.prepare('select 1 from lektorzy where id=?').get(lektor_id)||!db.prepare('select 1 from kursanci where id=?').get(kursant_id)){(q.files||[]).forEach(f=>fs.unlink(f.path,()=>{}));return r.status(400).json({error:'Wybierz istniejącego lektora i kursanta'})}
-const ins=db.prepare('insert into nagrania(file,orig,lektor_id,kursant_id,date,comment) values(?,?,?,?,?,?)');(q.files||[]).forEach(f=>ins.run(f.filename,f.originalname,lektor_id,kursant_id,date||new Date().toISOString().slice(0,10),comment||''));r.json({dodano:(q.files||[]).length})});
-app.get('/api/nagrania',auth,(q,r)=>r.json(db.prepare('select id,orig,lektor_id,kursant_id,date,status,error,ratio,role_conf,created from nagrania order by id desc').all()));
+const ins=db.prepare('insert into nagrania(file,orig,lektor_id,kursant_id,date,comment) values(?,?,?,?,?,?)');(q.files||[]).forEach(f=>ins.run(f.filename,f.originalname,lektor_id,kursant_id,date||new Date().toISOString().slice(0,10),comment||''));claim(q.user.id);r.json({dodano:(q.files||[]).length})});
+app.get('/api/nagrania',auth,(q,r)=>{const o=OW(q);r.json(db.prepare('select id,orig,lektor_id,kursant_id,date,status,error,ratio,role_conf,created,owner_id from nagrania'+o.w+' order by id desc').all(...o.a))});
 app.get('/api/nagrania/:id',auth,(q,r)=>{const x=db.prepare('select * from nagrania where id=?').get(q.params.id);x?r.json(x):r.sendStatus(404)});
 app.get('/api/nagrania/:id/audio',auth,(q,r)=>{const x=db.prepare('select file from nagrania where id=?').get(q.params.id);x&&x.file?r.sendFile(path.join(UP,x.file)):r.sendStatus(404)});
 app.patch('/api/nagrania/:id',auth,(q,r)=>{const b=q.body,s=['Zatwierdzony','Wymaga poprawy','Odrzucony','Gotowy do weryfikacji'];if(b.status&&!s.includes(b.status))return r.sendStatus(400);
@@ -118,32 +147,32 @@ db.prepare("update nagrania set status='Oczekuje na analizę' where status in('T
 let busy=false;setInterval(async()=>{if(busy)return;const r=db.prepare("select * from nagrania where status='Oczekuje na analizę' order by id limit 1").get();if(!r)return;busy=true;try{await proc(r)}catch(e){console.error('[KOLEJKA] nagranie #'+r.id+' ('+r.orig+') nie powiodło się: '+e.message+'\n'+(e.stack||''));set(r.id,{status:'Błąd – wymaga ponowienia',error:String(e.message).slice(0,500)})}busy=false},3000);
 // ---- CRUD (biała lista tabel) ----
 const tb=(q,r,n)=>T[q.params.t]?n():r.sendStatus(404);
-app.get('/api/t/:t',auth,tb,(q,r)=>r.json(db.prepare(`select * from ${q.params.t} order by id desc`).all()));
+app.get('/api/t/:t',auth,tb,(q,r)=>{const t=q.params.t,o=OW(q);let w=o.w,a=o.a;if(!['lektorzy','kursanci'].includes(t)){w='';a=[];const v=vw(q);if(v&&T[t].includes('kursant_id')){w=' where kursant_id in(select id from kursanci where owner_id=?)';a=[v]}else if(v&&T[t].includes('lektor_id')){w=' where lektor_id in(select id from lektorzy where owner_id=?)';a=[v]}}r.json(db.prepare(`select * from ${t}${w} order by id desc`).all(...a))});
 const vals=(c,b)=>c.map(k=>b[k]===''||b[k]===undefined?null:(typeof b[k]=='boolean'?+b[k]:b[k]));
 app.post('/api/t/:t',auth,tb,(q,r)=>{const t=q.params.t,c=T[t];try{const i=db.prepare(`insert into ${t}(${c}) values(${c.map(()=>'?')})`).run(...vals(c,q.body));
-if(t=='ankiety'&&q.body.score!==''&&q.body.score!=null&&+q.body.score<=cfg().ankieta_niska_do)db.prepare("update ankiety set contact_status='do kontaktu',contact_due=? where id=?").run(new Date(Date.now()+cfg().sla_standard_h*36e5).toISOString(),i.lastInsertRowid);r.json({id:i.lastInsertRowid})}catch(e){r.status(400).json({error:e.message})}});
+if(t=='ankiety'&&q.body.score!==''&&q.body.score!=null&&+q.body.score<=cfg().ankieta_niska_do)db.prepare("update ankiety set contact_status='do kontaktu',contact_due=? where id=?").run(new Date(Date.now()+cfg().sla_standard_h*36e5).toISOString(),i.lastInsertRowid);claim(q.user.id);r.json({id:i.lastInsertRowid})}catch(e){r.status(400).json({error:e.message})}});
 app.put('/api/t/:t/:id',auth,tb,(q,r)=>{const t=q.params.t,c=T[t];try{if(t=='kursanci'){const o=db.prepare('select lektor_id from kursanci where id=?').get(q.params.id);if(o&&q.body.lektor_id&&o.lektor_id!=q.body.lektor_id)db.prepare('insert into przypisania(kursant_id,from_id,to_id) values(?,?,?)').run(q.params.id,o.lektor_id,q.body.lektor_id)}
 db.prepare(`update ${t} set ${c.map(k=>k+'=?')} where id=?`).run(...vals(c,q.body),q.params.id);r.json({ok:1})}catch(e){r.status(400).json({error:e.message})}});
 app.delete('/api/t/:t/:id',auth,tb,(q,r)=>{db.prepare(`delete from ${q.params.t} where id=?`).run(q.params.id);r.json({ok:1})});
 app.post('/api/import/:t',auth,tb,(q,r)=>{const t=q.params.t,c=T[t],rows=String(q.body).replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());const d=rows[0].includes(';')?';':',',hd=rows.shift().split(d).map(x=>x.trim());let n=0,sk=0;
-rows.forEach(l=>{const v=l.split(d).map(x=>x.trim().replace(/^"|"$/g,'')),o={};hd.forEach((k,i)=>o[k]=v[i]);if(o.lektor&&!o.lektor_id){const x=db.prepare('select id from lektorzy where name=?').get(o.lektor);o.lektor_id=x?.id}if(t=='kursanci'&&!o.lektor_id){sk++;return}if(!o[c[0]]){sk++;return}db.prepare(`insert into ${t}(${c}) values(${c.map(()=>'?')})`).run(...vals(c,o));n++});r.json({zaimportowano:n,pominieto:sk})});
+rows.forEach(l=>{const v=l.split(d).map(x=>x.trim().replace(/^"|"$/g,'')),o={};hd.forEach((k,i)=>o[k]=v[i]);if(o.lektor&&!o.lektor_id){const x=db.prepare('select id from lektorzy where name=?').get(o.lektor);o.lektor_id=x?.id}if(t=='kursanci'&&!o.lektor_id){sk++;return}if(!o[c[0]]){sk++;return}db.prepare(`insert into ${t}(${c}) values(${c.map(()=>'?')})`).run(...vals(c,o));n++});claim(q.user.id);r.json({zaimportowano:n,pominieto:sk})});
 // ---- jakość: retencja, SLA, quiz, dashboard ----
-app.get('/api/retencja',auth,(q,r)=>{const now=new Date();r.json(db.prepare('select * from lektorzy').all().map(l=>{const ex={sezonowi:0,krotsze_niz_miesiac:0,przeniesieni:0,przyczyna_niezalezna_od_lektora:0};const u=[];db.prepare('select * from kursanci where lektor_id=?').all(l.id).forEach(k=>{if(!k.start_date)return;const m=(new Date(k.end_date||now)-new Date(k.start_date))/2629800000;
+app.get('/api/retencja',auth,(q,r)=>{const now=new Date(),o=OW(q);r.json(db.prepare('select * from lektorzy'+o.w).all(...o.a).map(l=>{const ex={sezonowi:0,krotsze_niz_miesiac:0,przeniesieni:0,przyczyna_niezalezna_od_lektora:0};const u=[];db.prepare('select * from kursanci where lektor_id=?').all(l.id).forEach(k=>{if(!k.start_date)return;const m=(new Date(k.end_date||now)-new Date(k.start_date))/2629800000;
 if(k.seasonal)ex.sezonowi++;else if(db.prepare('select 1 from przypisania where kursant_id=?').get(k.id))ex.przeniesieni++;else if(k.end_reason_not_lektor)ex.przyczyna_niezalezna_od_lektora++;else if(m<1)ex.krotsze_niz_miesiac++;else u.push(m)});
 return{id:l.id,lektor:l.name,srednia_mies:u.length?+(u.reduce((a,b)=>a+b)/u.length).toFixed(1):null,uwzglednieni:u.length,wykluczeni:ex}}))});
-app.get('/api/sla',auth,(q,r)=>{const c=cfg(),now=Date.now();r.json({nagrania_po_terminie:db.prepare("select id,orig,ready_at from nagrania where status='Gotowy do weryfikacji'").all().filter(x=>now-new Date(x.ready_at)>c.sla_weryfikacja_h*36e5),kontakty_po_terminie:db.prepare("select a.id,a.score,a.contact_due,k.name kursant from ankiety a left join kursanci k on k.id=a.kursant_id where contact_status='do kontaktu'").all().filter(x=>new Date(x.contact_due)<now),ustawienia:c})});
+app.get('/api/sla',auth,(q,r)=>{const c=cfg(),now=Date.now();const o=OW(q);r.json({nagrania_po_terminie:db.prepare("select id,orig,ready_at from nagrania where status='Gotowy do weryfikacji'"+o.and).all(...o.a).filter(x=>now-new Date(x.ready_at)>c.sla_weryfikacja_h*36e5),kontakty_po_terminie:db.prepare("select a.id,a.score,a.contact_due,k.name kursant from ankiety a left join kursanci k on k.id=a.kursant_id where contact_status='do kontaktu'"+o.and.replace('owner_id','k.owner_id')).all(...o.a).filter(x=>new Date(x.contact_due)<now),ustawienia:c})});
 app.put('/api/ustawienia',auth,(q,r)=>{Object.entries(q.body).filter(([k])=>k in DEF).forEach(([k,v])=>db.prepare('insert into ustawienia(k,v) values(?,?) on conflict(k) do update set v=excluded.v').run(k,+v));r.json(cfg())});
 app.put('/api/ankiety/:id/kontakt',auth,(q,r)=>{db.prepare("update ankiety set contact_status='wykonany' where id=?").run(q.params.id);r.json({ok:1})});
 app.post('/api/quiz/submit',auth,(q,r)=>{const qs=db.prepare('select * from quiz_pytania').all(),a=q.body.answers||{};const s=qs.filter(x=>+a[x.id]===x.correct).length;db.prepare('insert into quiz_wyniki(lektor_id,score,total) values(?,?,?)').run(q.body.lektor_id,s,qs.length);r.json({score:s,total:qs.length})});
-app.get('/api/quiz/wyniki',auth,(q,r)=>r.json(db.prepare('select w.*,l.name from quiz_wyniki w left join lektorzy l on l.id=w.lektor_id order by w.id desc').all()));
-app.get('/api/zadania/podsumowanie',auth,(q,r)=>r.json(db.prepare('select l.name,count(z.id) n,sum(z.checked) sprawdzone from lektorzy l left join zadania z on z.lektor_id=l.id group by l.id').all()));
-app.get('/api/dashboard',auth,(q,r)=>{const n=s=>db.prepare(s).get().n;r.json({lektorzy:n('select count(*) n from lektorzy'),kursanci:n('select count(*) n from kursanci'),przeanalizowane:n("select count(*) n from nagrania where analysis is not null"),oczekujace:n("select count(*) n from nagrania where status in('Dodano','Oczekuje na analizę')"),do_weryfikacji:n("select count(*) n from nagrania where status='Gotowy do weryfikacji'"),bledy:n("select count(*) n from nagrania where status like 'Błąd%'")})});
-app.get('/api/backup',auth,async(q,r)=>{const f=path.join(UP,'..','backup-'+Date.now()+'.db');await db.backup(f);r.download(f,'kopia.db',()=>fs.unlink(f,()=>{}))});
+app.get('/api/quiz/wyniki',auth,(q,r)=>{const o=OW(q,'l.owner_id');r.json(db.prepare('select w.*,l.name from quiz_wyniki w left join lektorzy l on l.id=w.lektor_id'+o.w+' order by w.id desc').all(...o.a))});
+app.get('/api/zadania/podsumowanie',auth,(q,r)=>{const o=OW(q,'l.owner_id');r.json(db.prepare('select l.name,count(z.id) n,sum(z.checked) sprawdzone from lektorzy l left join zadania z on z.lektor_id=l.id'+o.w+' group by l.id').all(...o.a))});
+app.get('/api/dashboard',auth,(q,r)=>{const o=OW(q),n=(t,c)=>db.prepare(`select count(*) n from ${t} where ${c||'1=1'}${o.and}`).get(...o.a).n;r.json({lektorzy:n('lektorzy'),kursanci:n('kursanci'),przeanalizowane:n('nagrania','analysis is not null'),oczekujace:n('nagrania',"status in('Dodano','Oczekuje na analizę')"),do_weryfikacji:n('nagrania',"status='Gotowy do weryfikacji'"),bledy:n('nagrania',"status like 'Błąd%'")})});
+app.get('/api/backup',auth,adm,async(q,r)=>{const f=path.join(UP,'..','backup-'+Date.now()+'.db');await db.backup(f);r.download(f,'kopia.db',()=>fs.unlink(f,()=>{}))});
 
 // ---- rozszerzenia: karty, analizy, transkrypcja ręczna, warianty wiadomości, tryb testowy ----
 function saveIssues(r,a){(a.status_poprzednich||[]).forEach(s=>{if(s.nadal===false)db.prepare('update problemy set done=1 where kursant_id=? and t=?').run(r.kursant_id,s.problem)});(a.kursant?.problemy||[]).forEach(t=>{if(!db.prepare('select 1 from problemy where kursant_id=? and t=?').get(r.kursant_id,t))db.prepare('insert into problemy(kursant_id,t,date) values(?,?,?)').run(r.kursant_id,t,r.date)})}
 async function claude(p,n){const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':E.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01','content-type':'application/json'},body:JSON.stringify({model:E.ANTHROPIC_MODEL||'claude-sonnet-5-5',max_tokens:n,messages:[{role:'user',content:p}]})});if(!res.ok)throw Error('Claude API: '+res.status);return(await res.json()).content.map(c=>c.text||'').join('')}
-app.get('/api/analizy',auth,(q,r)=>r.json(db.prepare('select id,lektor_id,kursant_id,date,status,analysis,ratio,sent,test,msg,msg_men,note from nagrania where analysis is not null order by date,id').all()));
+app.get('/api/analizy',auth,(q,r)=>{const o=OW(q);r.json(db.prepare('select id,lektor_id,kursant_id,date,status,analysis,ratio,sent,test,msg,msg_men,note,owner_id from nagrania where analysis is not null'+o.and+' order by date,id').all(...o.a))});
 app.get('/api/karta/lektor/:id',auth,(q,r)=>{const id=q.params.id;r.json({lektor:db.prepare('select * from lektorzy where id=?').get(id),kursanci:db.prepare('select id,name,lang,level from kursanci where lektor_id=?').all(id),nagrania:db.prepare('select id,orig,date,status,analysis,sent,msg from nagrania where lektor_id=? order by date,id').all(id),quiz:db.prepare('select * from quiz_wyniki where lektor_id=? order by id').all(id),zadania:db.prepare('select count(*) n,coalesce(sum(checked),0) ok from zadania where lektor_id=?').get(id)})});
 app.get('/api/karta/kursant/:id',auth,(q,r)=>{const id=q.params.id;r.json({kursant:db.prepare('select * from kursanci where id=?').get(id),przypisania:db.prepare('select p.date,a.name od,b.name do from przypisania p left join lektorzy a on a.id=p.from_id left join lektorzy b on b.id=p.to_id where p.kursant_id=? order by p.id').all(id),nagrania:db.prepare('select id,orig,date,status,analysis,lektor_id from nagrania where kursant_id=? order by date,id').all(id),ankiety:db.prepare('select * from ankiety where kursant_id=? order by date').all(id),problemy:db.prepare('select * from problemy where kursant_id=? order by id').all(id)})});
 app.put('/api/problemy/:id',auth,(q,r)=>{db.prepare('update problemy set done=? where id=?').run(q.body.done?1:0,q.params.id);r.json({ok:1})});
@@ -156,23 +185,23 @@ app.post('/api/test/load',auth,(q,r)=>{if(db.prepare('select 1 from lektorzy whe
 const l=db.prepare("insert into lektorzy(name,langs,level,test) values('[TEST] Lektor','angielski','Junior',1)").run().lastInsertRowid,k=db.prepare("insert into kursanci(name,lektor_id,lang,level,start_date,test) values('[TEST] Kursant',?,'angielski','A1',date('now','-3 months'),1)").run(l).lastInsertRowid;
 const a={role_map:{Lektor:'Lektor',Kursant:'Kursant'},role_pewnosc:'wysoka',checklist:Array.from({length:12},()=>({v:'-',e:SIM})),kursant:{podsumowanie:SIM,zadowolenie:SIM,oczekiwania:[],problemy:[],pozytywy:[],sugestie:[]},lektor:{dobre:[],popraw:[],powtarzajace:[],dzialania:[],postep:SIM},ciaglosc:SIM,jezyk:SIM,interwencja:false,interwencja_powod:''};
 const u=[{sp:'Lektor',t:0,e:4000,x:'(przykładowa wypowiedź testowa)'},{sp:'Kursant',t:4000,e:9000,x:'(przykładowa odpowiedź testowa)'}],rm={Lektor:'Lektor',Kursant:'Kursant'};
-db.prepare("insert into nagrania(orig,lektor_id,kursant_id,date,status,transcript,language,role_map,role_conf,ratio,analysis,msg,note,ready_at,test) values('[TEST] nagranie',?,?,date('now'),'Gotowy do weryfikacji',?,'test',?,'potwierdzona',?,?,?,?,datetime('now'),1)").run(l,k,JSON.stringify(u),JSON.stringify(rm),JSON.stringify(ratio(u,rm)),JSON.stringify(a),SIM,SIM);r.json({ok:1})});
+db.prepare("insert into nagrania(orig,lektor_id,kursant_id,date,status,transcript,language,role_map,role_conf,ratio,analysis,msg,note,ready_at,test) values('[TEST] nagranie',?,?,date('now'),'Gotowy do weryfikacji',?,'test',?,'potwierdzona',?,?,?,?,datetime('now'),1)").run(l,k,JSON.stringify(u),JSON.stringify(rm),JSON.stringify(ratio(u,rm)),JSON.stringify(a),SIM,SIM);claim(q.user.id);r.json({ok:1})});
 app.delete('/api/test',auth,(q,r)=>{['nagrania','kursanci','lektorzy'].forEach(t=>db.prepare(`delete from ${t} where test=1`).run());r.json({ok:1})});
-app.post('/api/wszystko/usun',auth,(q,r)=>{if(q.body.potwierdzenie!=='USUN')return r.sendStatus(400);['nagrania','opinie','problemy','przypisania','ankiety','quiz_wyniki','zadania','kursanci','lektorzy','quiz_pytania','standardy','ustawienia'].forEach(t=>db.prepare(`delete from ${t}`).run());fs.readdirSync(UP).forEach(f=>fs.unlink(path.join(UP,f),()=>{}));r.json({ok:1})});
+app.post('/api/wszystko/usun',auth,adm,(q,r)=>{if(q.body.potwierdzenie!=='USUN')return r.sendStatus(400);['nagrania','opinie','problemy','przypisania','ankiety','quiz_wyniki','zadania','kursanci','lektorzy','quiz_pytania','standardy','ustawienia'].forEach(t=>db.prepare(`delete from ${t}`).run());fs.readdirSync(UP).forEach(f=>fs.unlink(path.join(UP,f),()=>{}));r.json({ok:1})});
 
 // ---- zmiana hasła ----
-app.post('/api/haslo',auth,(q,r)=>{const{stare,nowe}=q.body||{},a=loadA();const w=lim(q);if(w)return r.status(429).json({error:'Za dużo prób. Spróbuj za '+w+' s'});
-if(!a||!shv(stare,a.pw)){bad(q);return r.status(400).json({error:'Obecne hasło jest nieprawidłowe'})}good(q);const e=pwErr(nowe);if(e)return r.status(400).json({error:e});
-try{saveA({pw:sh(nowe),rec:a.rec})}catch(x){return r.status(500).json({error:'Nie udało się zapisać hasła: '+x.message})}
-const cur=q.get('x-token');tok.clear();tok.add(cur);r.json({ok:1})});
+app.post('/api/haslo',auth,(q,r)=>{const{stare,nowe}=q.body||{};const w=lim(q);if(w)return r.status(429).json({error:'Za dużo prób. Spróbuj za '+w+' s'});
+const u=db.prepare('select * from uzytkownicy where id=?').get(q.user.id);if(!shv(stare,u.pw)){bad(q);return setTimeout(()=>r.status(401).json({error:'Obecne hasło jest nieprawidłowe'}),600)}good(q);const e=pwErr(nowe);if(e)return r.status(400).json({error:e});
+try{db.prepare('update uzytkownicy set pw=? where id=?').run(sh(nowe),u.id)}catch(x){return r.status(500).json({error:'Nie udało się zapisać hasła: '+x.message})}
+const cur=q.get('x-token');[...tok].forEach(([t,id])=>{if(id==u.id&&t!=cur)tok.delete(t)});r.json({ok:1})});
 
 // ---- klucze API: zapis do .env z poziomu Ustawień (bez restartu); klucze nigdy nie wracają do przeglądarki ----
 const KEYS={anthropic:'ANTHROPIC_API_KEY',assemblyai:'ASSEMBLYAI_API_KEY'};
 const keySt=()=>({...Object.fromEntries(Object.entries(KEYS).map(([k,v])=>[k,{ustawiony:!!E[v],koncowka:E[v]?'…'+String(E[v]).slice(-4):''}])),limit_mb:maxMB()});
-function setEnvKey(name,val){const f=path.resolve('.env');let t='';try{t=fs.readFileSync(f,'utf8')}catch(e){}const re=new RegExp('^'+name+'=.*$','m');
+function setEnvKey(name,val){const f=ENVF;let t='';try{t=fs.readFileSync(f,'utf8')}catch(e){}const re=new RegExp('^'+name+'=.*$','m');
 if(val){const line=name+'='+val;t=re.test(t)?t.replace(re,()=>line):(t&&!/\n$/.test(t)?t+'\n':t)+line+'\n'}else if(re.test(t)){t=t.replace(re,name+'=')}else t+=(t&&!/\n$/.test(t)?'\n':'')+name+'=\n';fs.writeFileSync(f,t)}
 app.get('/api/klucze',auth,(q,r)=>r.json(keySt()));
-app.post('/api/klucze',auth,(q,r)=>{const b=q.body||{},plan=[];for(const[k,name]of Object.entries(KEYS)){if(b[k]===undefined)continue;if(typeof b[k]!=='string')return r.status(400).json({error:'Nieprawidłowa wartość'});const v=b[k].trim();
+app.post('/api/klucze',auth,adm,(q,r)=>{const b=q.body||{},plan=[];for(const[k,name]of Object.entries(KEYS)){if(b[k]===undefined)continue;if(typeof b[k]!=='string')return r.status(400).json({error:'Nieprawidłowa wartość'});const v=b[k].trim();
 if(v&&!/^[A-Za-z0-9_\-]{10,300}$/.test(v))return r.status(400).json({error:'Klucz '+name+' ma nieprawidłowy format. Wklej sam klucz, bez spacji, cudzysłowów i nazwy zmiennej.'});plan.push([name,v])}
 try{plan.forEach(([n,v])=>setEnvKey(n,v))}catch(e){console.error('Zapis .env:',e);return r.status(500).json({error:'Nie udało się zapisać pliku .env: '+e.message})}
 plan.forEach(([n,v])=>{if(v)E[n]=v;else delete E[n]});r.json(keySt())});
@@ -187,17 +216,17 @@ Wcześniejsze opinie: ${JSON.stringify(prev)}. Otwarte problemy kursanta: ${JSON
 OPINIA KURSANTA:\n${o.tekst}`;
 return callClaude(p,'opinia '+o.id,OP_TOOL)}
 async function runOpinion(id){const o=db.prepare('select * from opinie where id=?').get(id);if(!o)return;try{const a=await analyzeOpinion(o);db.prepare('update opinie set analysis=?,error=null where id=?').run(JSON.stringify(a),id)}catch(e){console.error('[OPINIA] #'+id+' nie powiodła się: '+e.message+'\n'+(e.stack||''));db.prepare('update opinie set error=? where id=?').run(String(e.message).slice(0,500),id)}}
-app.get('/api/opinie',auth,(q,r)=>r.json(db.prepare('select * from opinie order by id desc').all()));
+app.get('/api/opinie',auth,(q,r)=>{const o=OW(q);r.json(db.prepare('select * from opinie'+o.w+' order by id desc').all(...o.a))});
 app.post('/api/opinie',auth,async(q,r)=>{const b=q.body||{},tekst=String(b.tekst||'').trim();const K=db.prepare('select id,lektor_id from kursanci where id=?').get(b.kursant_id);if(!K)return r.status(400).json({error:'Wybierz istniejącego kursanta'});if(tekst.length<10)return r.status(400).json({error:'Wklej treść opinii (min. 10 znaków)'});if(tekst.length>20000)return r.status(400).json({error:'Opinia jest za długa (max 20000 znaków)'});
-const i=db.prepare('insert into opinie(kursant_id,lektor_id,date,tekst) values(?,?,?,?)').run(K.id,K.lektor_id,b.date||new Date().toISOString().slice(0,10),tekst);
+const i=db.prepare('insert into opinie(kursant_id,lektor_id,date,tekst,owner_id) values(?,?,?,?,?)').run(K.id,K.lektor_id,b.date||new Date().toISOString().slice(0,10),tekst,q.user.id);
 if(!E.ANTHROPIC_API_KEY)return r.json({id:i.lastInsertRowid,uwaga:'Opinia zapisana, ale brak klucza Anthropic – analiza nie została wykonana. Dodaj klucz w Ustawieniach i kliknij Analizuj ponownie.'});
 await runOpinion(i.lastInsertRowid);const o=db.prepare('select * from opinie where id=?').get(i.lastInsertRowid);r.json({id:o.id,error:o.error})});
 app.post('/api/opinie/:id/analizuj',auth,async(q,r)=>{if(!E.ANTHROPIC_API_KEY)return r.status(400).json({error:'Brak klucza Anthropic (Ustawienia → Klucze API)'});if(!db.prepare('select 1 from opinie where id=?').get(q.params.id))return r.sendStatus(404);await runOpinion(q.params.id);const o=db.prepare('select * from opinie where id=?').get(q.params.id);r.json({id:o.id,error:o.error})});
 app.delete('/api/opinie/:id',auth,(q,r)=>{db.prepare('delete from opinie where id=?').run(q.params.id);r.json({ok:1})});
 
 app.get('/api/log',auth,(q,r)=>{const f=path.resolve('claude_info','app.log');let t='';try{t=fs.readFileSync(f,'utf8').split('\n').slice(-250).join('\n')}catch(e){}r.json({log:t||'(dziennik jest pusty albo niedostępny – w wersji instalowanej znajdziesz go w folderze danych, claude_info\\app.log)'})});
-app.post('/api/limit',auth,(q,r)=>{const n=Math.floor(+(q.body||{}).mb);if(!(n>=10&&n<=20000))return r.status(400).json({error:'Podaj liczbę od 10 do 20000 (MB)'});try{setEnvKey('MAX_MB',String(n))}catch(e){return r.status(500).json({error:'Nie udało się zapisać .env: '+e.message})}E.MAX_MB=String(n);r.json({limit_mb:n})});
-app.post('/api/klucze/test',auth,async(q,r)=>{const out={};const tm=()=>AbortSignal.timeout(15000);
+app.post('/api/limit',auth,adm,(q,r)=>{const n=Math.floor(+(q.body||{}).mb);if(!(n>=10&&n<=20000))return r.status(400).json({error:'Podaj liczbę od 10 do 20000 (MB)'});try{setEnvKey('MAX_MB',String(n))}catch(e){return r.status(500).json({error:'Nie udało się zapisać .env: '+e.message})}E.MAX_MB=String(n);r.json({limit_mb:n})});
+app.post('/api/klucze/test',auth,adm,async(q,r)=>{const out={};const tm=()=>AbortSignal.timeout(15000);
 const chk=async(name,go)=>{if(!E[name]){out[name]={status:'brak'};return}try{const x=await go();out[name]=x.status==401||x.status==403?{status:'odrzucony',info:'Usługa odrzuciła ten klucz (błąd '+x.status+').'}:x.ok?{status:'ok'}:{status:'nieznany',info:'Usługa odpowiedziała błędem '+x.status+'.'}}catch(e){out[name]={status:'nieznany',info:'Nie udało się połączyć z usługą: '+e.message}}};
 await chk('ANTHROPIC_API_KEY',()=>fetch('https://api.anthropic.com/v1/models?limit=1',{headers:{'x-api-key':E.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01'},signal:tm()}));
 await chk('ASSEMBLYAI_API_KEY',()=>fetch('https://api.assemblyai.com/v2/transcript?limit=1',{headers:{authorization:E.ASSEMBLYAI_API_KEY},signal:tm()}));r.json(out)});
