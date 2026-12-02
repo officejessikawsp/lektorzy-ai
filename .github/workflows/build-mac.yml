@@ -16,7 +16,12 @@ jobs:
         with:
           node-version: 20
       - run: npm install
-      - run: npx electron-builder --mac --publish always
+      - run: npx electron-builder --mac --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Wyślij pliki Maca do wydania
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          V=$(node -p "require('./package.json').version")
+          gh release upload "v$V" dist/*-mac-*.zip --clobber

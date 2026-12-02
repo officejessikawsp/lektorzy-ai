@@ -33,6 +33,7 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 | 2026-12-01 | Połączenia z AssemblyAI i Claude nietestowane na prawdziwych kluczach | otwarte |
 
 ## Historia zmian
+- **1.2.3 (2026-12-02)** – Mac: pliki .zip wysyłane do wydania poleceniem `gh release upload` (publikacja przez electron-builder dawała HTTP 422 already_exists przy dwóch architekturach).
 - **1.2.2 (2026-12-02)** – Mac: zamiast .dmg (hdiutil/dmgbuild padał na runnerach GitHub macOS) budujemy .zip z aplikacją (arm64 i x64): rozpakować, przeciągnąć do Programów, pierwsze uruchomienie prawym przyciskiem → Otwórz.
 - **1.2.1 (2026-12-02)** – naprawa budowania na Maca: nazwa woluminu .dmg bez polskich znaków (hdiutil detach padał), build Maca startuje po zakończeniu buildu Windows (wcześniej wyścig przy tworzeniu wydania dawał HTTP 422).
 - **1.2.0 (2026-12-02)** – WERSJA NA MACA (.dmg, Apple Silicon arm64 i Intel x64; workflow Build Mac). Aplikacja nie jest podpisana certyfikatem Apple, więc przy pierwszym uruchomieniu trzeba ją otworzyć prawym przyciskiem → Otwórz (albo Ustawienia systemu → Prywatność i ochrona → „Otwórz mimo to”). Aktualizacje na Macu są ręczne (pobranie nowego .dmg), bo automatyczne wymagają podpisu. Dodano menu Edycja (Kopiuj/Wklej – bez niego na Macu nie działały skróty Cmd+C/V) i menu aplikacji na macOS.
