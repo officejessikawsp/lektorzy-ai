@@ -1,7 +1,7 @@
 {
   "name": "lektorzy-ai",
   "productName": "Centrum jakości lektorów",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Zarządzanie lektorami, kursantami i analiza nagrań",
   "main": "electron/main.js",
   "author": "Centrum jakości lektorów",
@@ -59,7 +59,7 @@
     "mac": {
       "target": [
         {
-          "target": "dmg",
+          "target": "zip",
           "arch": [
             "arm64",
             "x64"
@@ -69,10 +69,6 @@
       "category": "public.app-category.business",
       "identity": null,
       "artifactName": "lektorzy-ai-${version}-mac-${arch}.${ext}"
-    },
-    "dmg": {
-      "title": "Centrum-jakosci-lektorow",
-      "writeUpdateInfo": false
     }
   }
 }
