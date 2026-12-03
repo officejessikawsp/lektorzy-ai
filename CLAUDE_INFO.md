@@ -64,3 +64,6 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 
 ## 1.5.0 – raporty do pobrania
 - Raporty: zakres (zespół / lektor / kursant), okresy (7 dni, poprzedni tydzień pn–nd, 31 dni, poprzedni miesiąc, cała historia, własny), opis ogólny, najlepszy i najsłabszy lektor, ranking, najczęstsze błędy lektorów z checklisty, mocne strony, problemy kursantów, opis i rekomendacje AI (opcjonalnie), pobranie jako Word (.doc) lub PDF (druk).
+
+## 1.5.1
+- Logowanie: pole „Zapamiętaj hasło na tym komputerze” (hasło szyfrowane przez system: Electron safeStorage, plik zapamietane.bin w folderze danych; preload electron/preload.js). Ekran logowania wyskakuje z wpisanymi danymi.

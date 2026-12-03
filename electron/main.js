@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, dialog, clipboard } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, clipboard, ipcMain, safeStorage } = require('electron');
 const path = require('path'), fs = require('fs'), net = require('net'), os = require('os'), crypto = require('crypto');
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 const UD = app.getPath('userData'), INFO = path.join(UD, 'claude_info'), LOG = path.join(INFO, 'app.log'), PORT = 38417;
@@ -20,6 +20,14 @@ const ENV = path.join(UD, '.env');
 if (!fs.existsSync(ENV)) { try { fs.copyFileSync(path.join(__dirname, '..', '.env.example'), ENV); } catch (e) { log('ERROR', 'tworzenie .env', e); } }
 Object.assign(process.env, { UPLOAD_DIR: path.join(UD, 'storage'), DB_FILE: path.join(UD, 'data.db'), PORT: String(PORT), HOST: '127.0.0.1' });
 try { if (!SERVER) require('../server.js'); } catch (e) { log('ERROR', 'Start serwera', e); app.whenReady().then(() => { dialog.showErrorBox('Błąd uruchomienia', String(e.message)); app.quit(); }); }
+
+
+// Zapamiętane hasło logowania: szyfrowane przez system (Windows DPAPI / Keychain), tylko dla głównego okna aplikacji.
+const CRED = path.join(UD, 'zapamietane.bin');
+const fromApp = e => { try { const u = e.senderFrame && e.senderFrame.url || ''; return SERVER ? u.startsWith(SERVER) : u.startsWith('http://127.0.0.1:' + PORT); } catch (x) { return false; } };
+ipcMain.handle('cred:get', e => { try { if (!fromApp(e) || !fs.existsSync(CRED) || !safeStorage.isEncryptionAvailable()) return null; return JSON.parse(safeStorage.decryptString(fs.readFileSync(CRED))); } catch (x) { log('WARN', 'cred:get', x); return null; } });
+ipcMain.handle('cred:set', (e, nazwa, password) => { try { if (!fromApp(e) || !safeStorage.isEncryptionAvailable() || typeof nazwa !== 'string' || typeof password !== 'string') return false; fs.writeFileSync(CRED, safeStorage.encryptString(JSON.stringify({ nazwa, password }))); return true; } catch (x) { log('WARN', 'cred:set', x); return false; } });
+ipcMain.handle('cred:clear', e => { try { if (fromApp(e)) fs.rmSync(CRED, { force: true }); return true; } catch (x) { return false; } });
 
 const waitPort = () => new Promise((ok, fail) => { let n = 0; const t = () => { const s = net.connect(PORT, '127.0.0.1'); s.on('connect', () => { s.destroy(); ok(); }); s.on('error', () => { s.destroy(); ++n > 60 ? fail(new Error('Serwer nie odpowiada')) : setTimeout(t, 500); }); }; t(); });
 function exportInfo() {
@@ -74,7 +82,7 @@ app.whenReady().then(async () => {
     { label: 'Edycja', submenu: [{ role: 'undo', label: 'Cofnij' }, { role: 'redo', label: 'Ponów' }, { type: 'separator' }, { role: 'cut', label: 'Wytnij' }, { role: 'copy', label: 'Kopiuj' }, { role: 'paste', label: 'Wklej' }, { role: 'selectAll', label: 'Zaznacz wszystko' }] },
     { label: 'Widok', submenu: [{ role: 'reload', label: 'Odśwież' }, { role: 'togglefullscreen', label: 'Pełny ekran' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }] }
   ]));
-  win = new BrowserWindow({ width: 1280, height: 860, title: 'Centrum jakości lektorów', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  win = new BrowserWindow({ width: 1280, height: 860, title: 'Centrum jakości lektorów', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.js') } });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('did-fail-load', (e, c, d) => log('ERROR', 'did-fail-load', c, d));
   win.webContents.on('render-process-gone', (e, d) => log('ERROR', 'render-process-gone', d));
