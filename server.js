@@ -135,16 +135,18 @@ podsumowanie_lekcji:{type:'object',properties:{temat:str,omowiono:arr,planowane_
 materialy:{type:'object',properties:{zrodlo:{type:'string',enum:['klatki z wideo','brak obrazu']},fiszki:{type:'string',enum:['tak','nie widać','brak obrazu']},interaktywne:{type:'string',enum:['tak','nie widać','brak obrazu']},narzedzia:arr,opis:arr,uwagi:str}},
 lektor:{type:'object',properties:{dobre:arr,popraw:arr,powtarzajace:arr,dzialania:arr,postep:str}},
 ciaglosc:str,jezyk:str,interwencja:{type:'boolean'},interwencja_powod:str,wiadomosc:str}}};
-async function callClaude(p,id,tool=TOOL){const msgs=[{role:'user',content:p}];
-for(let pr=1;pr<=2;pr++){const body={model:E.ANTHROPIC_MODEL||'claude-sonnet-5-5',max_tokens:12000,tools:[tool],tool_choice:{type:'auto'},messages:msgs};
+async function callClaude(p,id,tool=TOOL){const SHORT='\n\nUWAGA: poprzednia odpowiedź była za długa i została ucięta. Teraz odpowiedz ZWIĘŹLE: listy maksymalnie 3-4 punkty, cytaty do 12 słów, uzasadnienia checklisty do 20 słów, raport menedżera do 350 słów, wiadomość do lektora do 150 słów. Zachowaj wszystkie wymagane pola.';
+let content=p,msgs=[{role:'user',content}],short=false;
+const addShort=()=>{short=true;content=Array.isArray(p)?[...p,{type:'text',text:SHORT}]:p+SHORT;msgs=[{role:'user',content}]};
+for(let pr=1;pr<=3;pr++){const body={model:E.ANTHROPIC_MODEL||'claude-sonnet-5-5',max_tokens:20000,tools:[tool],tool_choice:{type:'auto'},messages:msgs};
 const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':E.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01','content-type':'application/json'},body:JSON.stringify(body)});
 if(!res.ok){const t=await res.text();console.error('[AI] nagranie #'+id+': Claude API '+res.status+' (model '+body.model+') '+t.slice(0,800));throw Error('Claude API: '+res.status+' '+t.slice(0,300))}
 const j=await res.json(),tu=(j.content||[]).find(c=>c.type=='tool_use');console.log('[AI] nagranie #'+id+': odpowiedź Claude (próba '+pr+'), model='+body.model+', stop_reason='+j.stop_reason+', tokeny wejście/wyjście='+(j.usage?.input_tokens)+'/'+(j.usage?.output_tokens));
 if(tu&&tu.input&&j.stop_reason!='max_tokens')return tu.input;
-if(j.stop_reason=='max_tokens'){console.error('[AI] nagranie #'+id+': odpowiedź ucięta (max_tokens)');throw Error('Odpowiedź AI została ucięta (za długa). Ponów analizę; jeśli się powtarza, skróć nagranie.')}
+if(j.stop_reason=='max_tokens'){console.error('[AI] nagranie #'+id+': odpowiedź ucięta (max_tokens), ponawiam w trybie zwięzłym');if(short||pr>=3)throw Error('Odpowiedź AI została ucięta nawet w trybie zwięzłym. Skróć nagranie albo ponów analizę.');addShort();continue}
 const tx=(j.content||[]).map(c=>c.text||'').join('');console.error('[AI] nagranie #'+id+': brak wywołania narzędzia, początek odpowiedzi: '+JSON.stringify(tx.slice(0,600)));
-if(pr==1){msgs.push({role:'assistant',content:j.content},{role:'user',content:'Wywołaj teraz narzędzie '+tool.name+' z kompletną analizą. Nie pisz nic poza wywołaniem narzędzia.'});continue}
-try{return JSON.parse(tx.slice(tx.indexOf('{'),tx.lastIndexOf('}')+1))}catch(e){throw Error('Odpowiedź AI w złym formacie (stop_reason: '+j.stop_reason+'). Szczegóły są w dzienniku programu.')}}}
+if(pr==1){msgs=[...msgs,{role:'assistant',content:j.content},{role:'user',content:'Wywołaj teraz narzędzie '+tool.name+' z kompletną analizą. Nie pisz nic poza wywołaniem narzędzia.'}];continue}
+try{return JSON.parse(tx.slice(tx.indexOf('{'),tx.lastIndexOf('}')+1))}catch(e){if(!short&&pr<3){addShort();continue}throw Error('Odpowiedź AI w złym formacie (stop_reason: '+j.stop_reason+'). Szczegóły są w dzienniku programu.')}}}
 async function analyze(r,utt,lang){const L=db.prepare('select * from lektorzy where id=?').get(r.lektor_id),K=db.prepare('select * from kursanci where id=?').get(r.kursant_id);
 const std=db.prepare('select * from standardy').all().map(s=>`- ${s.t} [priorytet: ${s.pri}; język: ${s.lang}] ${s.note||''}`).join('\n');
 const kN=id=>db.prepare('select name from kursanci where id=?').get(id)?.name;

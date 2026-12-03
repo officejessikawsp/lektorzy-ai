@@ -58,3 +58,6 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 - Pamięć lekcji: analiza porównuje się z 5 ostatnimi lekcjami pary lektor–kursant i 4 innymi lekcjami lektora.
 - Import kursów CSV (/api/import-kursy), pola kursanta kurs_typ/uczestnicy/kurs_nazwa; /api/statystyki.
 - Opinie kursantów w osobnej zakładce; „Feedback” → „Wiadomości dla lektorów”.
+
+## 1.4.1
+- Analiza: limit odpowiedzi AI 12000 -> 20000 tokenów; przy ucięciu lub błędnym JSON automatyczne ponowienie w trybie zwięzłym (do 3 prób) zamiast błędu.
