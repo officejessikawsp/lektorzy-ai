@@ -61,3 +61,6 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 
 ## 1.4.1
 - Analiza: limit odpowiedzi AI 12000 -> 20000 tokenów; przy ucięciu lub błędnym JSON automatyczne ponowienie w trybie zwięzłym (do 3 prób) zamiast błędu.
+
+## 1.5.0 – raporty do pobrania
+- Raporty: zakres (zespół / lektor / kursant), okresy (7 dni, poprzedni tydzień pn–nd, 31 dni, poprzedni miesiąc, cała historia, własny), opis ogólny, najlepszy i najsłabszy lektor, ranking, najczęstsze błędy lektorów z checklisty, mocne strony, problemy kursantów, opis i rekomendacje AI (opcjonalnie), pobranie jako Word (.doc) lub PDF (druk).
