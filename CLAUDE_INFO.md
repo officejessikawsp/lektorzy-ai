@@ -78,3 +78,7 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 - Serwer (`finalize`) nadpisuje punkty checklisty 3,4,5,6,7,10 na podstawie tych pól i proporcji mówienia, a do raportu menedżera dopisuje blok STAŁE FAKTY: te same wartości są w widoku analizy i w raportach.
 - Widok analizy: 3 zakładki (wynik / teksty do wysłania / nagranie i transkrypcja), sekcje w stałej kolejności, bez sprzeczności.
 - Raporty: kto mówi więcej (lektor/uczeń, procenty), fakty z lekcji, pary lektor–kursant, naruszenia druk/zakupy.
+
+## 1.7.0 – różnice w prowadzeniu między kursantami jednego lektora
+- Raporty: sekcja „Różnice w prowadzeniu lekcji między kursantami jednego lektora” (tabela per kursant, lista różnic, co jest tak samo, werdykt: prowadzi podobnie / częściowo / wyraźnie różnie).
+- Podsumowanie okresu lektora: pole roznice_miedzy_kursantami (AI, gdy lektor ma min. 2 kursantów).
