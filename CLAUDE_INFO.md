@@ -67,3 +67,14 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 
 ## 1.5.1
 - Logowanie: pole „Zapamiętaj hasło na tym komputerze” (hasło szyfrowane przez system: Electron safeStorage, plik zapamietane.bin w folderze danych; preload electron/preload.js). Ekran logowania wyskakuje z wpisanymi danymi.
+
+## 1.6.0 – spójne fakty z lekcji, druk i zakupy, porządek w analizie i raportach
+- Analiza: nowe pola `elementy` (rozgrzewka, powtórka na początku i na końcu, pytania, poprawianie błędów, tempo), `zakazane` (druk, zakup), materiały rozdzielone na fiszki / gry interaktywne online / gry ogólnie, praca domowa i termin: tak / nie padło w nagraniu / jawnie brak.
+- Serwer (`finalize`) nadpisuje punkty checklisty 3,4,5,6,7,10 na podstawie tych pól i proporcji mówienia, a do raportu menedżera dopisuje blok STAŁE FAKTY: te same wartości są w widoku analizy i w raportach.
+- Widok analizy: 3 zakładki (wynik / teksty do wysłania / nagranie i transkrypcja), sekcje w stałej kolejności, brak sprzeczności.
+- Raporty: kto mówi więcej (lektor/uczeń, 
+## 1.6.0 – spójne fakty z lekcji, druk i zakupy, porządek w analizie i raportach
+- Analiza: nowe pola `elementy` (rozgrzewka, powtórka na początku i na końcu, pytania, poprawianie błędów, tempo), `zakazane` (druk, zakup), materiały rozdzielone na fiszki / gry interaktywne online / gry ogólnie, praca domowa i termin: tak / nie padło w nagraniu / jawnie brak.
+- Serwer (`finalize`) nadpisuje punkty checklisty 3,4,5,6,7,10 na podstawie tych pól i proporcji mówienia, a do raportu menedżera dopisuje blok STAŁE FAKTY: te same wartości są w widoku analizy i w raportach.
+- Widok analizy: 3 zakładki (wynik / teksty do wysłania / nagranie i transkrypcja), sekcje w stałej kolejności, bez sprzeczności.
+- Raporty: kto mówi więcej (lektor/uczeń, procenty), fakty z lekcji, pary lektor–kursant, naruszenia druk/zakupy.
