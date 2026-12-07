@@ -86,3 +86,6 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 ## 1.7.1
 - Czytelny komunikat po polsku przy braku środków / złym kluczu / limicie Claude API.
 - Przycisk „Ponów wszystkie z błędem” w Analiza AI (POST /api/nagrania/retry-bledy).
+
+## 1.8.0
+- Nowa zakładka „Szkolenia”: prezentacja .pptx na miesięczne spotkanie z lektorem (szkolenie.js, pptxgenjs): liczby, mocne strony, elementy lekcji, braki, powtarzające się, klatki z nagrań, różnice między kursantami, postęp, cele, pytania, ustalenia. Ściąga z minutami w notatkach prelegenta. Opcjonalnie opracowanie AI.
