@@ -1,7 +1,7 @@
 {
   "name": "lektorzy-ai",
   "productName": "Centrum jakości lektorów",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Zarządzanie lektorami, kursantami i analiza nagrań",
   "main": "electron/main.js",
   "author": "Centrum jakości lektorów",
