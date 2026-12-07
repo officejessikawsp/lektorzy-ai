@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Centrum jakości lektorów</title>
 <style>
-:root{--a:#0f766e;--a2:#e3f3f1;--b:#e2e6eb;--m:#66707c;--w:#b45309;--w2:#fdf1e0;--r:#b42318;--r2:#fdeceb;--g:#166534;--g2:#e5f5ea}
+:root{--a:#d6336c;--a2:#fde8f0;--b:#e2e6eb;--m:#66707c;--w:#b45309;--w2:#fdf1e0;--r:#b42318;--r2:#fdeceb;--g:#166534;--g2:#e5f5ea}
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:#f5f6f8;color:#1c2733}
 #ap{display:flex;min-height:100vh}nav{width:220px;background:#fff;border-right:1px solid var(--b);padding:14px 10px;position:sticky;top:0;height:100vh;overflow:auto;flex:none}
 nav h1{font-size:15px;margin:0 8px 12px}nav button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px;cursor:pointer;font:inherit;color:inherit}nav button:hover{background:#f5f6f8}nav .on{background:var(--a2);color:var(--a);font-weight:600}
@@ -56,7 +56,7 @@ const avg=a=>{a=a.filter(x=>x!=null);return a.length?Math.round(a.reduce((x,y)=>
 const tagC=s=>/Błąd|Odrz/.test(s)?'r':s=='Zatwierdzony'?'g':/poprawy/.test(s)?'w':'';
 const cp=t=>navigator.clipboard.writeText(t||'').then(()=>toast('Skopiowano'),()=>toast('Nie udało się skopiować'));
 const SIMTAG=x=>x?'<span class="tag w">TESTOWE / SYMULACJA</span>':'';
-function bars(items,max=100,unit='%'){if(!items.length)return '<div class="em">Brak danych</div>';const W=Math.max(300,items.length*54),H=150;return `<svg viewBox="0 0 ${W} ${H+34}" style="width:100%;max-width:${W}px">${items.map((it,i)=>{const h=it.v==null?0:Math.round(H*it.v/max),x=i*54+8;return `<rect x="${x}" y="${H-h}" width="36" height="${h}" rx="4" fill="#0f766e"/><text x="${x+18}" y="${H-h-4}" text-anchor="middle">${it.v==null?'–':it.v+unit}</text><text x="${x+18}" y="${H+14}" text-anchor="middle">${esc(String(it.l).slice(0,8))}</text>`}).join('')}</svg>`}
+function bars(items,max=100,unit='%'){if(!items.length)return '<div class="em">Brak danych</div>';const W=Math.max(300,items.length*54),H=150;return `<svg viewBox="0 0 ${W} ${H+34}" style="width:100%;max-width:${W}px">${items.map((it,i)=>{const h=it.v==null?0:Math.round(H*it.v/max),x=i*54+8;return `<rect x="${x}" y="${H-h}" width="36" height="${h}" rx="4" fill="#d6336c"/><text x="${x+18}" y="${H-h-4}" text-anchor="middle">${it.v==null?'–':it.v+unit}</text><text x="${x+18}" y="${H+14}" text-anchor="middle">${esc(String(it.l).slice(0,8))}</text>`}).join('')}</svg>`}
 function hbars(items){if(!items.length)return '<div class="em">Brak danych</div>';const m=Math.max(...items.map(i=>i.v));return items.map(i=>`<div style="margin:6px 0">${esc(i.l)} <b>×${i.v}</b><div class="bar"><i style="width:${100*i.v/m}%"></i></div></div>`).join('')}
 function download(name,text,type='text/csv;charset=utf-8'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+text],{type}));a.download=name;a.click()}
 // ---- generyczne formularze/listy ----
@@ -313,9 +313,9 @@ V.rap=async function(){return `<h2>Raporty</h2><p class="sub">Gotowe raporty dla
 function repPre(){const v=$('rp').value,d=new Date(),t=ld(d);let a='',b='';
 if(v=='w7'){a=addD(t,-6);b=t}else if(v=='pw'){const dow=(d.getDay()+6)%7,mon=addD(t,-dow-7);a=mon;b=addD(mon,6)}else if(v=='m31'){a=addD(t,-30);b=t}else if(v=='pm'){a=ld(new Date(d.getFullYear(),d.getMonth()-1,1));b=ld(new Date(d.getFullYear(),d.getMonth(),0))}else if(v=='cust')return;
 $('ro1').value=a;$('ro2').value=b}
-const REPCSS='body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1a2b2b}h1{font-size:20pt;color:#0f766e;margin:0 0 4pt}h2{font-size:14pt;color:#0f766e;margin:16pt 0 4pt;border-bottom:1px solid #ccd}h3{font-size:12pt;margin:10pt 0 3pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:4px 6px;font-size:10pt;text-align:left;vertical-align:top}th{background:#e6f2f1}.sub{color:#556}.box{border:1px solid #bbb;background:#f4f8f8;padding:6px 10px;margin:6px 0}.g{color:#0a6b3d}.r{color:#b3261e}';
+const REPCSS='body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1a2b2b}h1{font-size:20pt;color:#d6336c;margin:0 0 4pt}h2{font-size:14pt;color:#d6336c;margin:16pt 0 4pt;border-bottom:1px solid #ccd}h3{font-size:12pt;margin:10pt 0 3pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:4px 6px;font-size:10pt;text-align:left;vertical-align:top}th{background:#fde8f0}.sub{color:#556}.box{border:1px solid #bbb;background:#fdf5f8;padding:6px 10px;margin:6px 0}.g{color:#0a6b3d}.r{color:#b3261e}';
 function repBody(R){const t=(a)=>a&&a.length?`<ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';const pc=v=>v==null?'–':v+'%';
-const bar=p=>`<span style="display:inline-block;height:8px;width:${Math.round(p*1.2)}px;background:#0f766e"></span>`;const w=R.ai?.wynik;
+const bar=p=>`<span style="display:inline-block;height:8px;width:${Math.round(p*1.2)}px;background:#d6336c"></span>`;const w=R.ai?.wynik;
 return `<h1>Raport jakości pracy lektorów</h1><p class="sub">${esc(R.scope)} · okres: ${esc(R.od||R.first||'początek')} – ${esc(R.dd)} · wygenerowano ${esc(R.when)}</p>
 <h2>Podsumowanie ogólne</h2><p>${esc(R.opis)}</p>${R.warn.map(x=>`<div class="box">${esc(x)}</div>`).join('')}
 <table><tr><th>Lekcji</th><th>Lektorów</th><th>Kursantów</th><th>Średni wynik</th><th>Lekcje niespełniające wymogów</th><th>Zmiana vs poprzedni okres</th></tr><tr><td>${R.n}</td><td>${R.rows.length}</td><td>${R.nK}</td><td>${pc(R.avg)}</td><td>${R.nie} z ${R.n}</td><td>${R.pavg==null?'brak danych':(R.avg==null?'–':(R.avg-R.pavg>0?'+':'')+(R.avg-R.pavg)+' pp (poprzednio '+R.pavg+'%, '+R.pn+' lekcji)')}</td></tr></table>

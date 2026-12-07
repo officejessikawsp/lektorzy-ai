@@ -6,7 +6,7 @@ const fs=require('fs'),path=require('path');
 const PptxGenJS=require('pptxgenjs');
 const J=s=>{try{return JSON.parse(s)}catch(e){return null}};
 const EL=[['rozgrzewka','Rozgrzewka'],['powtorka_poczatek','Powtórka na początku'],['powtorka_koniec','Powtórka na końcu'],['pytania_do_ucznia','Pytania do ucznia'],['poprawianie_bledow','Poprawianie błędów'],['uczen_zadaje_pytania','Uczeń zadaje pytania']];
-const C={tl:'0F766E',tx:'1A2B2B',sub:'5B6B6B',bg:'FFFFFF',jas:'E6F2F1',ok:'0A6B3D',zle:'B3261E',zol:'B7791F'};
+const C={tl:'D6336C',tx:'1A2B2B',sub:'5B6B6B',bg:'FFFFFF',jas:'FDE8F0',ok:'0A6B3D',zle:'B3261E',zol:'B7791F'};
 function jpgSize(f){try{const b=fs.readFileSync(f);let i=2;while(i<b.length){if(b[i]!=0xFF){i++;continue}const m=b[i+1];if(m>=0xC0&&m<=0xCF&&m!=0xC4&&m!=0xC8&&m!=0xCC)return{h:b.readUInt16BE(i+5),w:b.readUInt16BE(i+7)};i+=2+b.readUInt16BE(i+2)}}catch(e){}return{w:16,h:9}}
 const pct=(a,b)=>b?Math.round(100*a/b):null;
 const mm=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
@@ -61,7 +61,7 @@ async function build(db,P,UP,claude){
   let s=pp.addSlide();s.background={color:C.tl};
   s.addText('Spotkanie szkoleniowe',{x:0.8,y:2.0,w:W-1.6,h:0.9,fontSize:40,bold:true,color:'FFFFFF',fontFace:'Calibri'});
   s.addText(imie,{x:0.8,y:2.9,w:W-1.6,h:0.8,fontSize:32,color:'FFFFFF',fontFace:'Calibri'});
-  s.addText(`Okres: ${okres}  ·  przeanalizowanych lekcji: ${F.n}`,{x:0.8,y:3.9,w:W-1.6,h:0.5,fontSize:18,color:'D5EDEA',fontFace:'Calibri'});
+  s.addText(`Okres: ${okres}  ·  przeanalizowanych lekcji: ${F.n}`,{x:0.8,y:3.9,w:W-1.6,h:0.5,fontSize:18,color:'FBD5E5',fontFace:'Calibri'});
   s.addNotes(`ŚCIĄGA – START\n${ai&&ai.sciaga?ai.sciaga+'\n\n':''}Przypomnij, że to rozmowa o rozwoju, a nie o karaniu. Zacznij od tego, jak się lektorowi pracuje i czego potrzebuje.\n\nPodstawa: ${F.n} przeanalizowanych lekcji, ${F.kurs.length} kursant(ów). Wnioski z małej liczby lekcji traktuj orientacyjnie.${F.n<4?'\nTo mało lekcji – nie wyciągaj mocnych wniosków.':''}${stopka}${aiBlad?'\n\n(Opracowanie AI nie powstało: '+aiBlad+'. Cele i pytania poniżej są standardowe.)':''}`);
 
   // 2. Plan

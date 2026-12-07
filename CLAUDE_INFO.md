@@ -92,3 +92,6 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 
 ## 1.8.1
 - Lista w Analiza AI / Import: zamiast długiej nazwy pliku „Lektor → kursant”, cały wiersz otwiera analizę (nazwa pliku w podpowiedzi po najechaniu).
+
+## 1.8.2
+- Motyw kolorystyczny zmieniony z zielonego na różowy (aplikacja, raporty, prezentacje).
