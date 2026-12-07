@@ -95,3 +95,6 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 
 ## 1.8.2
 - Motyw kolorystyczny zmieniony z zielonego na różowy (aplikacja, raporty, prezentacje).
+
+## 1.8.3
+- Różowy motyw zmieniony na jaśniejszy, pudrowy (#c9748f, tła #fcedf2).
