@@ -82,3 +82,7 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 ## 1.7.0 – różnice w prowadzeniu między kursantami jednego lektora
 - Raporty: sekcja „Różnice w prowadzeniu lekcji między kursantami jednego lektora” (tabela per kursant, lista różnic, co jest tak samo, werdykt: prowadzi podobnie / częściowo / wyraźnie różnie).
 - Podsumowanie okresu lektora: pole roznice_miedzy_kursantami (AI, gdy lektor ma min. 2 kursantów).
+
+## 1.7.1
+- Czytelny komunikat po polsku przy braku środków / złym kluczu / limicie Claude API.
+- Przycisk „Ponów wszystkie z błędem” w Analiza AI (POST /api/nagrania/retry-bledy).
