@@ -98,3 +98,6 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 
 ## 1.8.3
 - Różowy motyw zmieniony na jaśniejszy, pudrowy (#c9748f, tła #fcedf2).
+
+## 1.9.0
+- Reguła szkoły: lektor wchodzi do rozmowy pierwszy, więc pierwszy mówca w nagraniu = Lektor. Wskazówka w prompcie analizy + wymuszenie po stronie serwera przy 2 mówcach, gdy AI nie jest pewne lub nie przypisało ról. Pewne AI (treść przeczy regule) nie jest nadpisywane, tylko dostaje uwagę.
