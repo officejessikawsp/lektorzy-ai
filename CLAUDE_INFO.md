@@ -101,3 +101,6 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 
 ## 1.9.0
 - Reguła szkoły: lektor wchodzi do rozmowy pierwszy, więc pierwszy mówca w nagraniu = Lektor. Wskazówka w prompcie analizy + wymuszenie po stronie serwera przy 2 mówcach, gdy AI nie jest pewne lub nie przypisało ról. Pewne AI (treść przeczy regule) nie jest nadpisywane, tylko dostaje uwagę.
+
+## 1.9.1
+- Rozpoznawanie lektora także po zwrotach prowadzących lekcję („teraz przejdziemy do powtórki”, „czy zrobiłaś zadanie”, odpowiedniki EN/DE/NO): wskazówka w prompcie + heurystyka serwera (gdy AI niepewne, a drugi mówca ma ≥3 takie zwroty więcej niż pierwszy, to on jest lektorem).
