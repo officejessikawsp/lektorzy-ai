@@ -104,3 +104,6 @@ Hasło chroni dostęp przez interfejs, ale nie chroni plików przed osobą z dos
 
 ## 1.9.1
 - Rozpoznawanie lektora także po zwrotach prowadzących lekcję („teraz przejdziemy do powtórki”, „czy zrobiłaś zadanie”, odpowiedniki EN/DE/NO): wskazówka w prompcie + heurystyka serwera (gdy AI niepewne, a drugi mówca ma ≥3 takie zwroty więcej niż pierwszy, to on jest lektorem).
+
+## 1.9.2
+- Ekran logowania: pole wyboru „Pokaż hasło”, żeby zapamiętane hasło nie było zakropkowane.
